@@ -25,7 +25,7 @@ def test_server():
             raise AssertionError("7 characters accepted")
         os.environ["CSP_LAB_VIEW_PASSWORD"] = "test8pwd"
         server.setup()
-        Run("test", url="http://192.0.2.10:8765", key="example", auto_start=False)
+        Run("test", url="http://192.0.2.10:8765", password="example-password", auto_start=False)
         with server.Server(("127.0.0.1", 0), server.Handler) as http:
             threading.Thread(target=http.serve_forever, daemon=True).start()
             try:
@@ -65,7 +65,7 @@ def exercise(url):
     denied(401,lambda:request("training-session",dict(password="bad-password")))
 
     def run(user="A", host="gpu1", project="test"):
-        obj = Run(project, "same", user=user, params={"lr": 0.01}, auto_start=False, key=server.key, url=url)
+        obj = Run(project, "same", user=user, params={"lr": 0.01}, auto_start=False,  url=url)
         obj.host = host
         return obj
 
@@ -106,9 +106,9 @@ def exercise(url):
     (folder / "src").mkdir(parents=True)
     (folder / "src" / "model.py").write_text("nested", encoding="utf-8")
     (folder / "icon.bin").write_bytes(b"\0\xff")
-    opts = dict(auto_start=False,url=url,key=server.key,user="A",entry_file=script,code_files=[config],code_dirs=[folder])
+    opts = dict(auto_start=False,url=url,user="A",entry_file=script,code_files=[config],code_dirs=[folder])
     assert not Run("test", "same", **opts).code_files
-    assert list(Run("test", "same", url=url,key=server.key,auto_start=False,upload_code=True,entry_file=False,
+    assert list(Run("test", "same", url=url,auto_start=False,upload_code=True,entry_file=False,
                     code_files=config).code_files)==["files/1/config.yaml"]
     with Run("test", "same", upload_code=True, **opts) as logged:
         logged.host = "gpu1"
@@ -130,9 +130,7 @@ def exercise(url):
                                                 value={"ylog":True,"ymin":0})))
     for kind, item, value in (("size","loss",[2,8]),("order","grid",["loss","val"]),("columns","grid",3)):
         request("preference",dict(project="test",kind=kind,item=item,value=value))
-    old_key = server.key
     server.setup()
-    assert old_key == server.key
     cookie = request("login",dict(password=password))[1].split(";")[0]
     rows = request("prefs?project=test")[0]
     assert any(k=="color" and v=="#123456" for k,i,v in rows)
@@ -146,7 +144,7 @@ def exercise(url):
     denied(409,lambda:logged._send(step=9,metrics={"loss":0}))
     assert request("projects")[0]==["other"]
     # Exercise four real child interpreters, including one that bypasses atexit.
-    env = dict(os.environ,CSP_LAB_VIEW_URL=url,CSP_LAB_VIEW_KEY=server.key)
+    env = dict(os.environ,CSP_LAB_VIEW_URL=url)
     for run_name, tail, status in [
         ("success","r.log(0, {'loss':1}); r.finish()", "finished"),
         ("exception","raise RuntimeError('test failure')", "failed"),
@@ -165,24 +163,26 @@ def exercise(url):
         assert request("events?project=processes&after=0")[0]["rows"][-1][1]["status"]=="stopped"
     assert {"failed","finished","stopped"} <= {n["status"] for n in request("notices")[0]}
     client = Run("merge", "first", user="dev", url=url)
+    assert client.timeout==30
     client.log(3, {"train/loss":1})
     client.log(3, {"test/loss":2})
     points = [e["metrics"] for _,e in request("events?project=merge&after=0")[0]["rows"] if e["metrics"]]
     assert points == [{"train/loss":1,"test/loss":2}]
-    client.key = "expired"  # the next request must fetch a fresh session
+    client._session = "expired"  # the next request must fetch a fresh session
     ident = dict(project="merge",run="first",host=client.host,user="dev")
-    board = dict(known=["loss"],items=[dict(id="w", type="graph",metrics=["loss"],x=0,y=1,w=30,h=15)])
+    board = dict(known=["loss"],items=[dict(id="w", title="제목", type="graph",metrics=["loss"],x=0,y=1,w=30,h=15)])
     request("preference",dict(**ident,kind="detail",value=board))
     request("preference",dict(project="merge",kind="dashboard",item="main",value=board))
     denied(409,lambda:request("manage",dict(project="merge",action="edit",newName="other",icon=0,color="#123456")))
-    request("manage",dict(**ident,action="renameRun",newName="second"))
+    request("manage",dict(**ident,action="renameRun",newName="second",newUser="usr",newHost="gpu-edited",params={"lr":0.03,"test":True}))
     request("manage",dict(project="merge",action="edit",newName="renamed",icon=0,color="#123456"))
     client.log(3, {"train/loss":4})
     client.finish()
     events = request("events?project=renamed&after=0")[0]["rows"]
     assert [e["metrics"] for _,e in events if e["metrics"]] == [{"train/loss":4,"test/loss":2}]
-    assert all(e["run"]=="second" for _,e in events)
+    assert all((e["run"],e["user"],e["host"],e["params"])==("second","usr","gpu-edited",{"lr":0.03,"test":True}) for _,e in events)
     assert any(k=="detail" and "second" in item for k,item,_ in request("prefs?project=renamed")[0])
+    assert all(v["items"][0]["title"]=="제목" for k,i,v in request("prefs?project=renamed")[0] if k in ("detail","dashboard"))
     request("demo",{})
     assert any(p["count"]==100 for p in request("catalog")[0])
     demo = dict(project="Vision Models",run="ResNet-50",user="minsu",host="gpu-01")

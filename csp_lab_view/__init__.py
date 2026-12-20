@@ -113,7 +113,7 @@ def _watch(run):
 
 
 class Run:
-    def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, key=None, timeout=5,
+    def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, timeout=30,
                  upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True):
         self.params = params or {}
         self._stop = threading.Event()
@@ -129,9 +129,9 @@ class Run:
         if type(upload_code) is not bool:
             raise TypeError("upload_code must be True or False")
         self.code_files = _snapshot(entry_file, code_files, code_dirs) if upload_code else {}
-        self._password = password or (None if key else os.getenv("CSP_LAB_VIEW_PASSWORD"))
-        self.key = None if self._password else (key or os.getenv("CSP_LAB_VIEW_KEY"))
-        if not self._password and not self.key:
+        self._password = password or os.getenv("CSP_LAB_VIEW_PASSWORD")
+        self._session = None
+        if not self._password:
             raise ValueError("Set CSP_LAB_VIEW_PASSWORD to the dashboard password")
         self.project = project
         self.name = name or uuid.uuid4().hex
@@ -165,14 +165,14 @@ class Run:
         if len(body) > 20 * 1024 * 1024:
             raise ValueError("Encoded request exceeds 20 MiB")
         for attempt in range(2):
-            if not self.key:
+            if not self._session:
                 login = Request(self.url.removesuffix("/log")+"/training-session",
                                 json.dumps({"password":self._password}).encode(),
                                 {"Content-Type":"application/json"})
                 with self._open(login, timeout=self.timeout) as response:
-                    self.key = json.load(response)["token"]
+                    self._session = json.load(response)["token"]
             req = Request(self.url, body,
-                          {"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
+                          {"Authorization": "Bearer " + self._session, "Content-Type": "application/json"})
             try:
                 with self._open(req, timeout=self.timeout) as response:
                     result = json.load(response)["saved"]
@@ -181,7 +181,7 @@ class Run:
             except HTTPError as error:
                 if error.code != 401 or not self._password or attempt:
                     raise
-                self.key = None
+                self._session = None
 
     def log(self, epoch, metrics):
         if int(epoch) != epoch or epoch < 0 or not metrics:

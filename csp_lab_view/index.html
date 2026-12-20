@@ -66,15 +66,36 @@ aside .search{flex:1;min-width:70px;margin:0}aside .search input{width:100%}asid
 .snippet pre,#guide pre{background:#181d2a;color:#edf1ff;line-height:1.6;white-space:pre;overflow:auto;padding:46px 16px 16px;max-height:62vh;border-radius:9px}
 .snippet .kw{color:#e3a3ff}.snippet .comment{color:#98a8b8}.snippet .str{color:#aae4b1}.snippet .num{color:#fdc781}.snippet .fn{color:#81caff}
 @media(max-width:760px){.fileLayout{display:block}.fileLayout nav{max-height:180px}header{gap:4px}header button{padding:0 6px}}
-@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}</style>
+@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}
+#runs td:nth-child(n+2):nth-child(-n+4){padding:0;text-align:center}
+#runs td .icon{width:22px;height:26px;padding:0;margin:auto}
+#runs .pin.on svg{fill:currentColor}#runs .pin.on{color:var(--a);background:transparent}
+#chartPanel.boardMax{position:fixed;inset:0;z-index:110;background:var(--bg);overflow:auto}
+body:has(.boardMax){overflow:hidden}
+.chartBar{margin:0 0 12px;gap:7px;font-size:calc(12px * var(--font,1))}
+.chartBar h1{font-size:calc(19px * var(--font,1));white-space:nowrap;color:var(--text);margin:0}
+.chartBar .sep{display:none}.chartBar button,.chartBar select{padding:0 8px;height:31px;gap:4px}
+.chartBar input[type=range]{width:clamp(48px,5vw,100px)}.chartBar label,#body .chartBar label{margin:0;gap:5px;white-space:nowrap}
+#help,#boardFull{width:29px;padding:0}#rename{display:inline-flex;vertical-align:middle;color:var(--a)}
+#editor:has(#renameForm){width:min(540px,95vw)}#renameForm label{margin:9px 0}#renameForm input{min-width:0}
+.paramRow{margin-top:6px;gap:5px}.paramRow input{flex:1;width:0}.paramRow select{padding:0 4px}
+#editor form>label,#axes>label{margin:12px 0}
+.metricRow{display:flex;align-items:center;min-height:31px;gap:5px}.metricRow label{flex:1;overflow-wrap:anywhere}
+#settings input[name=metric]{width:14px;height:14px;flex:none;margin:0;padding:0;appearance:auto}
+.metricRow .metricColor{width:21px;height:21px;padding:0;border-radius:50%;flex:none}
+#colorDialog>.row{justify-content:flex-end;margin-top:20px}
+#viewer pre{display:flex;gap:14px;align-items:flex-start}
+#viewer code,.numbers{font:inherit;white-space:pre;flex:none}
+.numbers{user-select:none;pointer-events:none;color:#94a2ba;text-align:right;padding-right:12px;border-right:1px solid #384250;position:sticky;left:0;background:#181d2a}
+</style>
 <section id="login" hidden><svg class="art" viewBox="0 0 1400 500" preserveAspectRatio="none"><g fill="none" stroke="#97243d" opacity=".22" id="waves"></g></svg><form id="auth"><div class="brand"></div><h1>워크스페이스 로그인</h1><p>서버 비밀번호를 입력하세요. (8자 이상)</p><input type="password" id="pw" minlength="8" placeholder="서버 비밀번호" aria-label="서버 비밀번호" autocomplete="current-password" required><label><input type="checkbox" id="remember">이 브라우저에서 로그인 유지</label><button class="main">로그인</button><div id="err"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></form></section>
 <div id="app" hidden><header><div class="brand"></div><div class="sep"></div><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button></header>
 <section id="home"><div class="hero"><svg viewBox="0 0 660 180" preserveAspectRatio="none" fill="none" id="stripes"></svg><small>CSP LAB VIEW</small><h1>프로젝트 선택</h1><button id="add"><i data-i="plus"></i>새 프로젝트</button></div><div class="row"><h2>프로젝트</h2><span class="badge" id="total"></span><div class="grow"></div><label class="search"><i data-i="search"></i><input type="search" id="find" placeholder="프로젝트 검색"></label></div><div class="row" id="projectActions"><label><input type="checkbox" id="markProjects">전체 선택</label><div class="grow"></div><button class="danger" id="removeMarked">선택 삭제</button></div><div id="cards"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></section><div id="shell" hidden><aside><div id="split" title="목록 너비 조절"></div><div class="row"><h2>실행 목록</h2><span class="badge" id="count"></span><label class="search"><i data-i="search"></i><input type="search" id="query" placeholder="런 검색"></label></div>
 <div id="chips"></div><div class="row" id="bulk"><span>선택</span><small id="chosen"></small><div class="grow"></div><button onclick="bulk('show')">표시</button><button onclick="bulk('hide')">숨김</button><button class="danger" onclick="bulk('delete')">삭제</button><button id="columns">열 설정</button></div><div id="runs"></div><div class="row" id="pages"><select id="limit" title="목록에 표시할 런 수"><option value="10">10개 보기</option><option value="25" selected>25개 보기</option><option value="50">50개 보기</option><option value="100">100개 보기</option><option value="999999">전체 보기</option></select><div class="grow"></div><button id="prev">‹</button><small id="pagesText"></small><button id="next">›</button></div></aside>
-<main><div class="row"><h1>학습 차트</h1><button id="help" title="차트 조작 방법">?</button><span class="badge" id="demo">샘플</span><div class="grow"></div><button id="newWidget"><i data-i="plus"></i>위젯 추가</button></div>
-<div class="tools"><label><select id="axis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="smoothing" min="0" max="99" value="0"><output id="smoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="sync" checked>확대 동기화</label><div class="grow"></div><button id="reset"><i data-i="reset"></i>초기화</button></div>
+<main id="chartPanel"><div class="tools chartBar"><h1>학습 차트</h1><button id="help" title="차트 조작 방법">?</button><span class="badge" id="demo">샘플</span>
+<label><select id="axis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="smoothing" min="0" max="99" value="0"><output id="smoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="sync" checked>확대 동기화</label><div class="grow"></div><button id="newWidget"><i data-i="plus"></i>위젯 추가</button><button id="reset"><i data-i="reset"></i>초기화</button><button id="boardFull" title="학습 차트 전체 화면"><i data-i="expand"></i></button></div>
 <div class="boardWrap"><div class="board" id="mainBoard"></div></div><div id="empty" hidden><h2>표시할 학습 지표가 없습니다</h2><p>실행을 선택하거나 학습 서버에서 지표를 보내세요.</p><button id="showGuide" onclick="$('connect').click()">Python 연결 방법</button></div></main></div></div>
-<div id="miniMenu" popover="auto"></div><dialog id="modal"><div id="body"></div></dialog><dialog id="editor"></dialog>
+<div id="miniMenu" popover="auto"></div><dialog id="modal"><div id="body"></div></dialog><dialog id="editor"></dialog><dialog id="colorDialog"></dialog>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const paths={code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',folder:'M3 6Q3 4 5 4H10L13 7H20Q22 7 22 9V18Q22 20 20 20H5Q3 20 3 18Z',plus:'M5 12H19M12 5V19',exit:'M10 4H4V20H10M9 12H22L17 7M22 12L17 17',search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10M16 16L22 22',sort:'M4 5H16M4 10H13M4 15H10M18 9V21L14 17M18 21L22 17',reset:'M4 10A8 8 0 1 1 5 17M4 4V10H10',expand:'M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15',download:'M4 16V21H20V16M12 3V16L7 11M12 16L17 11',close:'M5 5L19 19M5 19L19 5',one:'M3 4H21V20H3Z',two:'M3 4H10V20H3ZM14 4H21V20H14Z',three:'M3 4H7V20H3ZM10 4H14V20H10ZM17 4H21V20H17Z'};
@@ -97,18 +118,18 @@ function modal(title,content){$('body').innerHTML='<div class="row"><h2 class="g
 $('connect').onclick=()=>{
  let url=location.origin,projectName=JSON.stringify(project),sample=[
  'from csp_lab_view import Run','import time','',
- 'run = Run(', '    project='+projectName+',','    name="baseline",','    user="minsu",','    params={"lr": 0.001, "batch": 32},','    url=None,','    password=None,','    key=None,','    timeout=5,','    upload_code=False,','    entry_file=None,','    code_files=None,','    code_dirs=None,','    auto_start=True,',')',
+ 'run = Run(', '    project='+projectName+',','    name="baseline",','    user="minsu",','    params={"lr": 0.001, "batch": 32},','    url=None,','    password=None,','    timeout=30,','    upload_code=False,','    entry_file=None,','    code_files=None,','    code_dirs=None,','    auto_start=True,',')',
  'for epoch in range(20):','    run.log(epoch, {"train/loss": 1 / (epoch + 1),','                    "test/loss": 1.2 / (epoch + 1) + 0.03})','    time.sleep(1)','run.finish()'].join('\n');
  function code(s){return snippet(s,s.startsWith('$')?'ps1':s.startsWith('export')||s.startsWith('python ')?'sh':'py')}
  modal('학습 서버 연결 · 사용 설명서','<div id="guide"><p><b>'+esc(project)+'</b> 프로젝트에 학습 지표를 보내는 방법입니다. 웹 로그인과 같은 비밀번호를 사용합니다.</p>'+
- '<h3>1. 설치와 실행</h3><p>Python 3.10 이상을 사용하세요. 웹 서버와 학습 PC 모두 wheel 파일이 있는 폴더에서 다음 명령을 실행합니다. 실제 학습 환경의 Python을 사용하세요.</p>'+code('python -m pip install --upgrade ./csp_lab_view-0.6.0-py3-none-any.whl')+(catalog.some(p=>p.wheel)?'<p>이 서버에서 학습 PC로 직접 설치할 수도 있습니다.</p>'+code('python -m pip install --upgrade '+url+'/packages/csp_lab_view-0.6.0-py3-none-any.whl'):'')+
+ '<h3>1. 설치와 실행</h3><p>웹 서버와 학습 PC에서 Python 3.10 이상을 사용하세요. 아래 명령으로 GitHub에서 같은 버전을 설치합니다.</p>'+code('python -m pip install --upgrade https://github.com/jeongchanYu/csp-lab-view/releases/download/v0.7.0/csp_lab_view-0.7.0-py3-none-any.whl')+
  '<p>웹 서버에서만 아래 명령을 실행합니다. 이미 접속한 이 서버가 동작 중이라면 다시 실행할 필요가 없습니다. 처음에는 8자 이상의 비밀번호를 등록합니다.</p>'+code('python -m csp_lab_view --start --port '+(location.port||80)+' --data ./csp-lab-view-data')+
- '<h3>2. 학습 PC에서 주소와 비밀번호 설정</h3><p>현재 접속 주소는 '+esc(url)+' 입니다. 다른 PC에서는 127.0.0.1 또는 localhost 대신 서버의 실제 IP를 사용하세요. 비밀번호는 프롬프트에 입력하세요. HTTP는 암호화되지 않으므로 내부망이나 VPN에서 사용하세요.</p>'+
- '<b>Windows PowerShell 7.1+</b>'+code('$env:CSP_LAB_VIEW_URL = "'+url+'"\n$env:CSP_LAB_VIEW_PASSWORD = Read-Host "Password" -MaskInput')+
- '<b>Linux · macOS (Bash)</b>'+code('export CSP_LAB_VIEW_URL="'+url+'"\nread -rs -p "Password " CSP_LAB_VIEW_PASSWORD\nexport CSP_LAB_VIEW_PASSWORD')+
+ '<h3>2. 학습 PC에서 주소와 비밀번호 설정</h3><p>현재 접속 주소는 '+esc(url)+' 입니다. 다른 PC에서는 127.0.0.1 또는 localhost 대신 서버의 실제 IP를 사용하세요. password 부분에 웹 로그인 비밀번호를 입력하세요. 터미널 기록에 남을 수 있습니다. HTTP는 암호화되지 않으므로 내부망이나 VPN에서 사용하세요.</p>'+
+ '<b>Windows PowerShell</b>'+code('$env:CSP_LAB_VIEW_URL = "'+url+'"\n$env:CSP_LAB_VIEW_PASSWORD = "password"')+
+ '<b>Linux · macOS (Bash)</b>'+code('export CSP_LAB_VIEW_URL="'+url+'"\nexport CSP_LAB_VIEW_PASSWORD="password"')+
  '<p>같은 runs.db로 재시작하면 비밀번호는 유지됩니다. 위 명령은 현재 터미널에만 적용되므로 계속 쓰려면 OS나 학습 서비스의 환경 변수에 저장하세요. 비밀번호는 업로드할 코드에 쓰지 마세요.</p>'+
  '<h3>3. 연결 시험</h3><p>아래 코드를 train.py로 저장한 뒤 같은 터미널에서 python train.py를 실행하세요. 약 20초 동안 두 곡선을 전송합니다. 같은 사용자와 PC에서 baseline이라는 이름을 이미 사용했다면 다른 이름으로 바꾸세요.</p>'+code(sample)+
- '<p><b>project / name</b>　프로젝트명과 런 이름입니다. 이름을 바꾼 뒤 새 프로세스로 이어서 학습할 때는 변경한 이름을 사용하세요.<br><b>user / params</b>　사용자와 학습 설정입니다. user 생략 시 CSP_LAB_VIEW_USER 또는 OS 계정을 사용하며 PC 이름은 자동으로 기록합니다.<br><b>url / password</b>　None이면 위 환경 변수를 사용합니다. <b>key</b>는 이전 버전 호환용으로 None을 유지합니다.<br><b>timeout</b>　통신 중 응답을 기다리는 시간(초)입니다. 학습 시간에는 제한이 없습니다.<br><b>upload_code</b>　첨부 전송을 켭니다. <b>entry_file</b>은 기준 파일, <b>code_files</b>는 추가 파일 목록, <b>code_dirs</b>는 추가 폴더 목록입니다.<br><b>auto_start</b>　True면 생성 즉시 등록하고 False면 첫 log까지 등록을 미룹니다.</p>'+
+ '<p><b>project / name</b>　프로젝트명과 런 이름입니다. 이름을 바꾼 뒤 새 프로세스로 이어서 학습할 때는 변경한 이름을 사용하세요.<br><b>user / params</b>　사용자와 학습 설정입니다. user 생략 시 CSP_LAB_VIEW_USER 또는 OS 계정을 사용하며 PC 이름은 자동으로 기록합니다.<br><b>url / password</b>　None이면 위 환경 변수를 사용합니다.<br><b>timeout</b>　통신 응답 대기 시간으로 기본 30초입니다. 학습 시간에는 제한이 없습니다.<br><b>upload_code</b>　첨부 전송을 켭니다. <b>entry_file</b>은 기준 파일, <b>code_files</b>는 추가 파일 목록, <b>code_dirs</b>는 추가 폴더 목록입니다.<br><b>auto_start</b>　True면 생성 즉시 등록하고 False면 첫 log까지 등록을 미룹니다.</p>'+
  '<h3>4. 기존 학습에 적용</h3><p>훈련 루프 전에 Run을 한 번 만들고 log를 호출할 때마다 즉시 전송하고 응답을 기다립니다. 지표는 유한한 숫자, epoch는 0 이상의 정수입니다. user를 생략하면 CSP_LAB_VIEW_USER 또는 OS 계정을 사용합니다. 서버 이름은 자동으로 수집됩니다.</p>'+code('run.log(epoch, {"train/loss": float(train_loss),\n                "test/loss": float(test_loss)})')+
  '<p>같은 프로젝트·런·사용자·PC에서 같은 epoch로 다시 보내면 포함된 지표만 갱신합니다. 다른 epoch는 그대로 남습니다. 아래 두 호출은 위 한 호출과 저장 결과가 같고 요청은 두 번 보냅니다.</p>'+code('run.log(epoch, {"train/loss": float(train_loss)})\nrun.log(epoch, {"test/loss": float(test_loss)})')+
  '<h3>5. 종료와 오류</h3><p>정상 종료 시 run.finish()를 호출합니다. 직접 잡은 예외는 run.finish("failed")로 기록하세요. 메인 스레드의 처리되지 않은 예외는 실패로 보고합니다. 정상 완료를 알리지 않고 종료하면 중단으로 표시됩니다. 신호가 없을 때는 20초마다 생존 신호를 보내고, 75초 넘게 수신이 없으면 강제 종료나 연결 단절로 보고 중단 처리합니다. 네트워크가 돌아오면 다음 신호로 복귀합니다.</p>'+
@@ -224,7 +245,7 @@ async function readPrefs(v){
 
  prefs=next;render()
 }
-function clearPage(){version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='';prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
+function clearPage(){if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='';prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function choose(p){
@@ -262,7 +283,7 @@ const columnWidths=JSON.parse(localStorage.runWidths||'{}');
 function setWidths(keys){
  let table=$('runs').querySelector('table'),columns=[...table.querySelectorAll('col')];
  function apply(){
- let widths=[32,32,32,32,...keys.map(k=>columnWidths[k]||(k==='name'?168:k==='created'?164:104))];
+ let widths=[29,22,22,26,...keys.map(k=>columnWidths[k]||(k==='name'?168:k==='created'?164:104))];
  widths.forEach((w,j)=>columns[j].style.width=w+'px');table.style.width=widths.reduce((a,b)=>a+b,0)+'px'
  }
  apply();
@@ -284,12 +305,13 @@ function list(){
  let limit=+$('limit').value,total=Math.max(1,Math.ceil(visible.length/limit));pageIndex=Math.min(pageIndex,total-1);let start=pageIndex*limit;
  $('pagesText').textContent=(pageIndex+1)+' / '+total;$('prev').disabled=!pageIndex;$('next').disabled=pageIndex===total-1;
 
- let n=visible.filter(r=>r.checked).length;$('chosen').textContent=n+' / '+visible.length;$('count').textContent=runs.size;
+ let pageRows=visible.slice(start,start+limit),pageSet=new Set(pageRows);for(let r of runs.values())if(!pageSet.has(r))r.checked=false;
+ let n=pageRows.filter(r=>r.checked).length;$('chosen').textContent=n+' / '+pageRows.length;$('count').textContent=runs.size;
  $('chips').innerHTML=[...filters].map(([k,[o,b]],j)=>'<button class="tiny" onclick="dropFilter('+j+')">'+esc(label(k)+' '+o+' '+b)+' ×</button>').join('');
- $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="검색 결과 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+visible.slice(start,start+limit).map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
+ $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
 th.ondragstart=e=>{from=i;e.dataTransfer.setData('text/plain',keys[i]);resizing=true};th.ondragend=()=>resizing=false;
  th.ondragover=e=>e.preventDefault();th.ondrop=e=>{e.preventDefault();resizing=false;if(from==null)return;keys.splice(i,0,keys.splice(from,1)[0]);orderKeys=keys;localStorage.keys6=JSON.stringify(keys);list()}
- }); $('all').checked=n>0&&n===visible.length;$('all').indeterminate=n>0&&n<visible.length;$('all').onchange=e=>{visible.forEach(r=>r.checked=e.target.checked);list()};setWidths(keys)
+ }); $('all').checked=n>0&&n===pageRows.length;$('all').indeterminate=n>0&&n<pageRows.length;$('all').onchange=e=>{pageRows.forEach(r=>r.checked=e.target.checked);list()};setWidths(keys)
 }
 function sortBy(i){direction=sortKey===fields[i]?-direction:1;sortKey=fields[i];list()}
 function filterBy(i){
@@ -308,17 +330,17 @@ function hideMenu(){if(menu.matches(':popover-open'))menu.hidePopover()}
 window.addEventListener('scroll',hideMenu);window.addEventListener('resize',hideMenu);
 function paletteUI(current,onChange,container){
  let rainbow=['#e53935','#ff7400','#ffbd00','#a7cb28','#00a65a','#00bfa5','#00a3ef','#345be2','#7d44db','#d63eae'];
- container.innerHTML=[palette,rainbow].map((colors,j)=>'<small>'+(j?'무지개':'Matplotlib')+'</small><div class="swatches">'+colors.map(c=>'<button type="button" title="'+c+'" style="background:'+c+'"></button>').join('')+'</div>').join('')+'<label>사용자 정의<input type="color" class="swatch"><small></small></label>';
+ container.innerHTML=[palette,rainbow].map(colors=>'<div class="swatches">'+colors.map(c=>'<button type="button" title="'+c+'" style="background:'+c+'"></button>').join('')+'</div>').join('')+'<label>사용자 정의<input type="color" class="swatch"><small></small></label>';
  let input=container.querySelector('input');
  function set(color){input.value=color;input.nextElementSibling.textContent=color;for(let b of container.querySelectorAll('button'))b.classList.toggle('selected',b.title===color);onChange(color)}
  for(let b of container.querySelectorAll('button'))b.onclick=()=>set(b.title);
  input.oninput=()=>set(input.value);set(current)
 }
-function paintRun(i){let r=visible[i],choice=r.color;modal('그래프 색상','<p>'+esc([r.name,r.user,r.host].join(' · '))+'</p><div id="colorOptions"></div><button class="main" id="applyColor">저장</button>');paletteUI(choice,c=>choice=c,$('colorOptions'));$('applyColor').onclick=()=>{r.color=choice;savePref('color',r.id,r.color,r);$('modal').close();render()}}
+function paintRun(i){let r=visible[i],choice=r.color;modal('그래프 색상','<p>'+esc([r.name,r.user,r.host].join(' · '))+'</p><div id="colorOptions"></div><button class="main" id="applyColor">확인</button>');paletteUI(choice,c=>choice=c,$('colorOptions'));$('applyColor').onclick=()=>{r.color=choice;savePref('color',r.id,r.color,r);$('modal').close();render()}}
 
 function identity(r){return {run:r.name,user:r.user,host:r.host}}
 async function bulk(action){
- let selected=visible.filter(r=>r.checked);if(!selected.length)return alert('목록에서 먼저 체크해 주세요.');
+ let selected=visible.slice(pageIndex*+$('limit').value,(pageIndex+1)*+$('limit').value).filter(r=>r.checked);if(!selected.length)return alert('목록에서 먼저 체크해 주세요.');
  if(action==='delete'){
  if(!confirm((project||'샘플')+' · 선택한 Run '+selected.length+'개를 삭제할까요?\n'+selected.slice(0,10).map(r=>[r.name,r.user,r.host].join(' / ')).join('\n')))return;
  let v=version;if(project)await api('delete',{project,batch:selected.map(identity)});if(v!==version)return;for(let r of selected)runs.delete(r.id)
@@ -340,7 +362,7 @@ async function copyText(text,button){
  try{await navigator.clipboard.writeText(text);done=true}catch{
  let tmp=document.createElement('textarea');tmp.value=text;tmp.style.cssText='position:fixed;top:0;opacity:0';$('modal').append(tmp);tmp.focus();tmp.select();try{done=document.execCommand('copy')}finally{tmp.remove()}
  }
- button.textContent=done?'복사 완료':'직접 복사';if(!done&&button.nextElementSibling){let range=document.createRange();range.selectNodeContents(button.nextElementSibling);let s=getSelection();s.removeAllRanges();s.addRange(range)}
+ button.textContent=done?'복사 완료':'직접 복사';if(!done&&button.nextElementSibling){let range=document.createRange();range.selectNodeContents(button.nextElementSibling.lastElementChild||button.nextElementSibling);let s=getSelection();s.removeAllRanges();s.addRange(range)}
  setTimeout(()=>button.textContent=button.id==='copyLink'?'링크 복사':'전체 복사',1700)
 }
 function details(r){
@@ -350,14 +372,30 @@ function details(r){
  let stats=[...metrics].map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+fmt(v.last)+'</td><td>'+fmt(v.lo)+'</td><td>'+fmt(v.hi)+'</td></tr>').join('');
  let facts=fields.filter(k=>val(r,k)!=='-').map(k=>[label(k),val(r,k)]);
  if(project&&r.points.length)facts.push(['첫 기록',new Date(r.points[0].time).toLocaleString('ko-KR')],['최근 수신',new Date(r.time).toLocaleString('ko-KR')]);
- modal(esc(r.name)+' · 실행 상세','<div id="detail"><div class="row">'+['info','plot','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="rename">런 이름 수정</button><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo"><dl>'+facts.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody>'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="row"><button id="dhelp">?</button><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button></div><div class="tools"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
- $('maximize').onclick=()=>{let full=$('modal').classList.toggle('maximized');$('maximize').title=full?'전체 화면 해제':'전체 화면'};
+ modal(esc(r.name)+' <button class="icon" id="rename" title="런 정보 수정">'+icon('edit')+'</button>','<div id="detail"><div class="row">'+['info','plot','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo"><dl>'+facts.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody>'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="tools chartBar"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
+ $('maximize').onclick=()=>toggleFull($('modal'),'maximized',$('maximize'),'전체 화면');
  $('rename').onclick=()=>{
- editor('런 이름 수정','<form id="renameForm"><input id="newName" required maxlength="160" value="'+esc(r.name)+'"><button class="main">저장</button></form>');
- $('renameForm').onsubmit=async e=>{e.preventDefault();let n=$('newName').value.trim();if(!n)return;await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n});let id=JSON.stringify([n,r.user,r.host]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}history.replaceState(null,'',routeURL(project,id));location.reload()}
+ editor('런 정보 수정','<form id="renameForm">'+[['newName','런 이름',r.name],['newUser','사용자',r.user],['newHost','서버',r.host]].map(([id,k,v])=>'<label>'+k+'<input class="grow" id="'+id+'" required maxlength="160" value="'+esc(v)+'"></label>').join('')+'<div class="row"><b class="grow">파라미터</b><button type="button" id="addParam">＋ 추가</button></div><div id="paramRows"></div><p>현재 런 기록에 적용됩니다. 실제 학습 설정은 변경되지 않습니다.</p><button class="main">저장</button></form>');
+ function paramRow(k='',v=''){
+ let row=document.createElement('div');row.className='row paramRow';row.innerHTML='<input required maxlength="160" placeholder="이름" aria-label="파라미터 이름"><select aria-label="값 형식"><option value="string">문자</option><option value="number">숫자</option><option value="boolean">불리언</option></select><input placeholder="값" aria-label="파라미터 값"><button type="button" class="icon" title="파라미터 제거">'+icon('close')+'</button>';
+ let [key,type,value,remove]=row.children;key.value=k;type.value=typeof v;value.value=String(v);remove.onclick=()=>row.remove();$('paramRows').append(row)
+ }
+ for(let entry of Object.entries(r.params))paramRow(...entry);$('addParam').onclick=()=>paramRow();
+ $('renameForm').onsubmit=async e=>{
+ e.preventDefault();let [n,u,h]=['newName','newUser','newHost'].map(id=>$(id).value.trim());if(!n||!u||!h)return alert('런 이름, 사용자, 서버를 입력하세요.');
+ let params=Object.create(null);
+ for(let row of $('paramRows').children){
+ let [k,t,v]=[...row.children].map(el=>el.value);k=k.trim();
+ if(!k||Object.hasOwn(params,k))return alert('파라미터 이름을 서로 다르게 입력하세요.');
+ if(t==='number'&&(!v.trim()||!Number.isFinite(+v)))return alert(k+'에 숫자를 입력하세요.');
+ if(t==='boolean'&&!/^(true|false)$/i.test(v))return alert(k+'에 true 또는 false를 입력하세요.');
+ params[k]=t==='string'?v:t==='number'?+v:v.toLowerCase()==='true'
+ }
+ await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,params});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}history.replaceState(null,'',routeURL(project,id));location.reload()
+ }
  };
  $('copyLink').onclick=()=>copyText(location.href,$('copyLink'));
- $('dhelp').onclick=$('help').onclick;
+
  let area=$('codeView'),loaded=false,params=new URLSearchParams(location.hash.split('?')[1]);
  function tab(mode){
  area.hidden=mode!=='code';$('runInfo').hidden=mode!=='info';$('runBoardArea').hidden=mode!=='plot';for(let id of ['code','info','plot'])$(id+'Tab').classList.toggle('main',mode===id);
@@ -374,34 +412,38 @@ function details(r){
  area.innerHTML='<div class="fileLayout"><nav>'+tree(root)+'</nav><section id="viewer"></section></div>';
  function openFile(name){
  let data=files[name];for(let a of area.querySelectorAll('nav a'))a.classList.toggle('selected',names[a.dataset.file]===name);
- $('viewer').innerHTML='<div class="row"><b class="grow">'+esc(name)+'</b><button id="fileDownload">'+icon('download')+' 다운로드</button></div>'+(typeof data==='string'?snippet(data,name.split('.').pop().toLowerCase()):'<p>바이너리 파일입니다.</p>');
+ $('viewer').innerHTML='<div class="row"><b class="grow">'+esc(name)+'</b><button id="fileDownload">'+icon('download')+' 다운로드</button></div>'+(typeof data==='string'?snippet(data,name.split('.').pop().toLowerCase(),true):'<p>바이너리 파일입니다.</p>');
  $('fileDownload').onclick=()=>{let a=document.createElement('a');a.download=name.split('/').pop();a.href=URL.createObjectURL(new Blob([typeof data==='string'?data:Uint8Array.from(atob(data.base64),v=>v.charCodeAt(0))]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  }
  for(let a of area.querySelectorAll('nav a'))a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.replaceState(null,'',a.href);openFile(names[a.dataset.file])};
  openFile(names.includes(params.get('file'))?params.get('file'):names[0])
  }
 }
-function snippet(s,ext){
+function snippet(s,ext,numbered=false){
+ function block(html){
+ let lines=numbered?'<span class="numbers" aria-hidden="true">'+Array.from({length:s.split('\n').length},(_,i)=>i+1).join('\n')+'</span>':'';
+ return '<div class="snippet"><button type="button" class="tiny" onclick="copyText(this.nextElementSibling.lastElementChild.textContent,this)">전체 복사</button><pre>'+lines+'<code>'+html+'</code></pre></div>'
+ }
  let shell=/^(ps1|sh|bash|cmd|bat)$/.test(ext),hash=shell||/^(py|pyi|rb|yaml|yml|toml|r|ini)$/.test(ext),markup=/^(html?|xml|svg|vue)$/.test(ext);
  let tokens=new RegExp((markup?'<!--[\\s\\S]*?-->|<\\/?[\\w-]+|':'')+(hash?'#[^\\n]*|':ext==='sql'?'--[^\\n]*|':'\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/|')+String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?|\$?[\w]+`,'gi');
- if(s.length>500000)return '<div class="snippet"><button type="button" class="tiny" onclick="copyText(this.nextElementSibling.textContent,this)">전체 복사</button><pre>'+esc(s)+'</pre></div>';
+ if(s.length>500000)return block(esc(s));
  let out='',last=0;
  for(let m of s.matchAll(tokens)){let t=m[0],cls=/^(#|\/|--|<!--)/.test(t)?'comment':/^["']/.test(t)?'str':/^\d/.test(t)?'num':shell||/^[$<]/.test(t)||/^(def|from|as|import|class|return|if|elif|else|for|in|while|try|except|with|async|await|raise|is|pass|not|or|and|lambda|None|True|False|const|let|var|function|new|export|public|void|int|float|double|static|auto|struct|using|select|insert|where|null|case|break|continue|switch|yield)$/i.test(t)?'kw':/^\s*[(=:]/.test(s.slice(m.index+t.length,m.index+t.length+16))?'fn':'';
  out+=esc(s.slice(last,m.index))+(cls?'<span class="'+cls+'">'+esc(t)+'</span>':esc(t));last=m.index+t.length}
- return '<div class="snippet"><button type="button" class="tiny" onclick="copyText(this.nextElementSibling.textContent,this)">전체 복사</button><pre>'+out+esc(s.slice(last))+'</pre></div>'
+ return block(out+esc(s.slice(last)))
 }
 let notices=[],lastNotice=null,sound;
 function chime(){
- if(localStorage.sound!=='on'||!sound)return;
+ if(localStorage.sound==='off'||!sound)return;
  let tone=sound.createOscillator(),vol=sound.createGain();tone.connect(vol).connect(sound.destination);tone.frequency.value=720;vol.gain.value=.08;vol.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.45);tone.start();tone.stop(sound.currentTime+.46)
 }
-function unlock(){if(localStorage.sound==='on'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
+function unlock(){if(localStorage.sound!=='off'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
 document.addEventListener('click',unlock);
 function bell(){let n=notices.filter(o=>o.id>+(localStorage.readNotice||0)).length;$('bell').innerHTML=icon('bell')+(n?'<b>'+n+'</b>':'');$('bell').title='읽지 않은 알림 '+n+'개'}
 async function checkNotices(){notices=await api('notices');let n=notices[0]?.id||0;if(lastNotice!==null&&n>lastNotice)chime();lastNotice=n;bell()}
 bell();
 $('bell').onclick=()=>{
- showMenu($('bell'),'<div class="row"><b class="grow">학습 알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound==='on'?'checked':'')+'>소리</label></div>'+(notices.map(n=>'<a class="notice" href="'+esc(routeURL(n.project,JSON.stringify(n.run)))+'" onclick="hideMenu()"><div>'+(n.id>+(localStorage.readNotice||0)?'● ':'')+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+new Date(n.time).toLocaleString()+'</small></div></a>').join('')||'<p>아직 종료된 학습이 없습니다.</p>'));
+ showMenu($('bell'),'<div class="row"><b class="grow">학습 알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+(notices.map(n=>'<a class="notice" href="'+esc(routeURL(n.project,JSON.stringify(n.run)))+'" onclick="hideMenu()"><div>'+(n.id>+(localStorage.readNotice||0)?'● ':'')+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+new Date(n.time).toLocaleString()+'</small></div></a>').join('')||'<p>아직 종료된 학습이 없습니다.</p>'));
  $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};localStorage.readNotice=lastNotice||0;bell()
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);for(let c of charts.values())draw(c)}
@@ -411,7 +453,7 @@ for(let d of document.querySelectorAll('dialog'))d.addEventListener('pointerdown
  let b=d.getBoundingClientRect();if(e.target===d&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))d.close()
 });
 function panelKey(b){
- if(b.id==='showGuide')return 'connect';if(['connect','columns','add','help','dhelp','bell','fontSize','project','rename','newWidget','dnewWidget','maximize'].includes(b.id))return b.id;
+ if(b.id==='showGuide')return 'connect';if(['connect','columns','add','help','boardFull','bell','fontSize','project','rename','newWidget','dnewWidget','maximize'].includes(b.id))return b.id;
  let card=b.closest('article');if(card&&['차트 설정','위젯 설정','크게 보기','PNG / CSV 저장'].includes(b.title))return JSON.stringify([card.closest('.board').id,[...card.parentNode.children].indexOf(card),b.title]);
  if(b.title==='이름, 아이콘 및 색상 수정')return JSON.stringify(['edit',b.closest('.projectLine').querySelector('b').textContent]);
  if(b.title==='그래프 색상')return JSON.stringify(['color',new URLSearchParams(b.closest('tr').querySelector('a').hash.split('?')[1]).get('run')]);
@@ -486,7 +528,7 @@ class Board{
  if(!this.run)$('empty').hidden=!!this.names.length;
  for(let [id,c] of this.cards)if(!this.state.items.includes(c.spec)){c.obs?.disconnect();c.el.remove();this.cards.delete(id);this.graphs.delete(id)}
  for(let s of this.state.items){
- let k=s.metrics.join(' · '),c=this.cards.get(s.id),high=s.type==='max';
+ let k=s.title||s.metrics.join(' · '),c=this.cards.get(s.id),high=s.type==='max';
  if(!c){
  if(s.type==='graph'){c=card(k,this,s);this.graphs.set(s.id,c)}
  else{let el=document.createElement('article');el.className='card widget';this.el.append(el);
@@ -525,17 +567,23 @@ class Board{
  edit(s){
  if(!this.names.length)return editor('위젯 추가','먼저 지표를 보내세요.');
  let cfg=s?.config||{},names=this.names;
- editor(s?'위젯 설정':'위젯 추가','<form id="settings"><label>위젯<select id="kind"><option value="graph">그래프</option><option value="max">최댓값</option><option value="min">최솟값</option></select></label><div class="metrics">'+names.map((k,i)=>'<label><input name="metric" type="'+(this.run?'checkbox':'radio')+'" value="'+i+'" '+((s?s.metrics.includes(k):!i)?'checked':'')+'><span class="grow">'+esc(k)+'</span>'+(this.run?'<input type="color" value="'+(s?.colors[k]||palette[i%10])+'">':'')+'</label>').join('')+'</div><div id="axes">'+['x','y'].map(a=>'<label><b class="grow">'+a.toUpperCase()+'축</b><input type="checkbox" id="'+a+'log" '+(cfg[a+'log']?'checked':'')+'>로그 스케일</label><div class="rangeGrid">'+['min','max'].map(t=>'<label>'+(t==='min'?'하한':'상한')+'<input type="number" step="any" placeholder="자동" id="'+a+t+'" value="'+(cfg[a+t]??'')+'"></label>').join('')+'</div>').join('')+'<p>시간 범위 입력 단위는 초입니다. 빈 범위는 자동입니다. 로그 축에서는 0 이하의 값을 제외합니다.</p>'+['min','max'].map((id,i)=>'<label><input type="checkbox" id="'+id+'" '+(cfg[id]?'checked':'')+'>'+['최소점 표시','최대점 표시','최소값 위젯','최대값 위젯'][i]+'</label>').join('')+'</div><button class="main">저장</button></form>');
+ editor(s?'위젯 설정':'위젯 추가','<form id="settings"><label>위젯<select id="kind"><option value="graph">그래프</option><option value="max">최댓값</option><option value="min">최솟값</option></select></label><label>제목<input id="widgetTitle" class="grow" placeholder="자동 · 선택한 지표 이름" maxlength="160" value="'+esc(s?.title||'')+'"></label><div class="metrics">'+names.map((k,i)=>'<div class="metricRow"><label><input name="metric" type="'+(this.run?'checkbox':'radio')+'" value="'+i+'" '+((s?s.metrics.includes(k):!i)?'checked':'')+'><span class="grow">'+esc(k)+'</span></label>'+(this.run?'<button type="button" class="metricColor" title="지표 색상" value="'+(s?.colors[k]||palette[i%10])+'"></button>':'')+'</div>').join('')+'</div><div id="axes">'+['x','y'].map(a=>'<label><b class="grow">'+a.toUpperCase()+'축</b><input type="checkbox" id="'+a+'log" '+(cfg[a+'log']?'checked':'')+'>로그 스케일</label><div class="rangeGrid">'+['min','max'].map(t=>'<label>'+(t==='min'?'하한':'상한')+'<input type="number" step="any" placeholder="자동" id="'+a+t+'" value="'+(cfg[a+t]??'')+'"></label>').join('')+'</div>').join('')+'<p>시간 범위 입력 단위는 초입니다. 빈 범위는 자동입니다. 로그 축에서는 0 이하의 값을 제외합니다.</p>'+['min','max'].map((id,i)=>'<label><input type="checkbox" id="'+id+'" '+(cfg[id]?'checked':'')+'>'+['최소점 표시','최대점 표시','최소값 위젯','최대값 위젯'][i]+'</label>').join('')+'</div><button class="main">저장</button></form>');
  $('kind').value=s?.type||'graph';$('kind').onchange=()=>$('axes').hidden=$('kind').value!=='graph';$('kind').onchange();
+ for(let b of $('settings').querySelectorAll('.metricColor')){
+ b.style.background=b.value;b.onclick=()=>{
+ let color=b.value,d=$('colorDialog');d.innerHTML='<h2>지표 색상</h2><div id="metricPalette"></div><div class="row"><button id="cancelColor">취소</button><button class="main" id="okColor">확인</button></div>';
+ paletteUI(color,c=>color=c,$('metricPalette'));$('cancelColor').onclick=()=>d.close();$('okColor').onclick=()=>{b.value=color;b.style.background=color;d.close()};d.showModal()
+ }
+ }
   $('settings').onsubmit=e=>{e.preventDefault();let next={};for(let input of $('settings').querySelectorAll('#axes input'))next[input.id]=input.type==='checkbox'?input.checked:input.value===''?null:input.valueAsNumber;
  let type=$('kind').value;
  if(type==='graph'){ for(let a of ['x','y']){let lo=next[a+'min'],hi=next[a+'max'];if((lo!==null&&hi!==null&&lo>=hi)||(next[a+'log']&&[lo,hi].some(n=>n!==null&&n<=0)))return alert('하한은 상한보다 작아야 하며 로그 범위는 양수여야 합니다.')}}
  let selected=[...$('settings').querySelectorAll('[name=metric]:checked')];if(!selected.length)return alert('지표를 선택하세요.');
- let metrics=selected.map(v=>names[v.value]),colors=this.run?Object.fromEntries(selected.map(v=>[names[v.value],v.parentElement.lastElementChild.value])):{};
+ let metrics=selected.map(v=>names[v.value]),colors=this.run?Object.fromEntries(selected.map(v=>[names[v.value],v.closest('.metricRow').querySelector('button').value])):{};
  let spec;
  if(s){spec={...s,metrics,colors,type,config:next};this.state.items[this.state.items.indexOf(s)]=spec}
  else spec=this.add(type,metrics,colors,next);
- $('editor').close();this.save();this.cards.get(spec.id).el.scrollIntoView({block:'nearest'})
+ spec.title=$('widgetTitle').value.trim(); $('editor').close();this.save();this.cards.get(spec.id).el.scrollIntoView({block:'nearest'})
  }
 }
 }
@@ -546,7 +594,7 @@ function download(c,button){
  showMenu(button,'<button id="png">'+icon('chart')+'PNG 이미지</button><button id="csv">'+icon('bars')+'CSV 데이터</button>');
  function send(url,ext){let a=document.createElement('a');a.download=c.k.replace(/[^a-z0-9가-힣_.-]/gi,'_')+'.'+ext;a.href=url;a.click();hideMenu()}
  $('png').onclick=()=>{draw(c);let out=document.createElement('canvas'),d=devicePixelRatio||1;out.width=c.a.width;out.height=c.a.height+(45+21*c.series.length)*d;let g=out.getContext('2d');g.scale(d,d);let w=out.width/d;g.fillStyle=getComputedStyle(c.el).backgroundColor;g.fillRect(0,0,w,out.height/d);g.fillStyle=getComputedStyle(c.el).color;g.font='bold 16px sans-serif';g.fillText(c.k,14,24,w-28);g.drawImage(c.a,0,35,w,c.a.height/d);g.font='13px sans-serif';c.series.forEach(({r},i)=>{g.fillStyle=r.color;g.fillText('● '+[r.name,r.user,r.host].join(' / '),14,52+c.a.height/d+21*i,w-28)});send(out.toDataURL(),'png')};
- $('csv').onclick=()=>{let rows=['run,user,host,epoch,elapsed_seconds,metric,value'];let quote=s=>'"'+(/^[=+@-]/.test(s)?"'":"")+String(s).replaceAll('"','""')+'"';for(let {r,line} of c.series)for(let p of line)rows.push([quote(c.comparison?c.run.name:r.name),quote(c.comparison?c.run.user:r.user),quote(r.host),p.epoch,p.elapsed,quote(c.comparison?r.name:c.k),p.raw].join(','));let url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));send(url,'csv');setTimeout(()=>URL.revokeObjectURL(url),5000)}
+ $('csv').onclick=()=>{let rows=['run,user,host,epoch,elapsed_seconds,metric,value'];let quote=s=>'"'+(/^[=+@-]/.test(s)?"'":"")+String(s).replaceAll('"','""')+'"';for(let {r,line} of c.series)for(let p of line)rows.push([quote(c.comparison?c.run.name:r.name),quote(c.comparison?c.run.user:r.user),quote(r.host),p.epoch,p.elapsed,quote(c.comparison?r.name:c.spec.metrics[0]),p.raw].join(','));let url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));send(url,'csv');setTimeout(()=>URL.revokeObjectURL(url),5000)}
 }
 function transform(x,log){return log?Math.log10(x):x}
 function raw(x,log){return log?10**x:x}
@@ -565,7 +613,7 @@ function card(k,board,spec){
  el.innerHTML='<div class="row"><span class="grip">'+icon('grip')+'</span><h3 class="grow" title="'+esc(k)+'">'+esc(k)+'</h3>'+[['sliders','차트 설정'],['reset','확대 초기화'],['download','PNG / CSV 저장'],['expand','크게 보기'],['close','위젯 닫기']].map(([i,title])=>'<button class="icon" title="'+title+'">'+icon(i)+'</button>').join('')+'</div><div class="legend"></div><div class="plot"><canvas></canvas><div class="tip" hidden></div></div><div class="resize"></div>';
  board.el.append(el);let a=el.querySelector('canvas'),c={board,spec,comparison:!!board.run,run:board.run,k,el,a,tip:el.querySelector('.tip')};
  let [edit,home,save,full]=el.querySelectorAll('button');edit.onclick=()=>board.edit(spec);home.onclick=()=>reset(c);save.onclick=()=>download(c,save);
- full.onclick=()=>{let open=el.classList.toggle('full');full.innerHTML=icon(open?'close':'expand');full.title=open?'닫기':'크게 보기'};
+ full.onclick=()=>toggleFull(el,'full',full,'크게 보기');
  c.obs=new ResizeObserver(()=>draw(c));c.obs.observe(a);
  a.ondblclick=()=>reset(c);
  let start;
@@ -598,7 +646,16 @@ function card(k,board,spec){
  a.onpointermove=e=>select(e,false);a.onpointerup=e=>{if(start)select(e,true);start=null;a.style.cursor=""};
  a.onpointercancel=()=>{start=null;a.style.cursor="";draw(c)};a.onpointerleave=()=>{if(!start)draw(c)};return c
 }
-document.onkeydown=e=>{let b=document.querySelector('.full button:nth-last-child(2)');if(e.key==='Escape'&&b&&!$('editor').open){e.preventDefault();b.click()}};
+paths.restore='M4 9H9V4M15 4V9H20M20 15H15V20M9 20V15H4';
+function toggleFull(el,cls,button,label){
+ let on=el.classList.toggle(cls);button.innerHTML=icon(on?'restore':'expand');button.title=on?'원래 크기로':label;button.setAttribute('aria-pressed',on)
+}
+$('boardFull').onclick=()=>toggleFull($('chartPanel'),'boardMax',$('boardFull'),'학습 차트 전체 화면');
+document.onkeydown=e=>{
+ if(e.key!=='Escape'||$('editor').open||$('colorDialog').open||menu.matches(':popover-open'))return;
+ let root=$('modal').open?$('modal'):$('chartPanel'),b=root.querySelector('.full button:nth-last-child(2)')||root.querySelector('[aria-pressed="true"]');
+ if(b){e.preventDefault();b.click()}
+};
 function ticks([a,b],n){let z=(b-a)/n,p=10**Math.floor(Math.log10(z)),step=p*([1,2,2.5,5,10].find(f=>f>=z/p)||10),out=[];
  for(let v=Math.ceil(a/step-1e-8)*step;v<=b+step*1e-8&&out.length<30;v+=step)out.push(Math.abs(v)<step*1e-6?0:v);return out}
 function fmt(v){return String(+v.toPrecision(5))}

@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.6.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.7.0-py3-none-any.whl"
 TTL = 400 * 86400
 lock = threading.Lock()
 attempts = {}
@@ -30,11 +30,12 @@ def digest(password, salt):
 
 
 def setup():
-    global salt, verifier, key
+    global salt, verifier
     with closing(sqlite3.connect(DB)) as db, db:
         db.executescript("""
         PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS settings(salt BLOB, verifier BLOB, token TEXT);
+        CREATE TABLE IF NOT EXISTS settings(salt BLOB, verifier BLOB);
+        CREATE TABLE IF NOT EXISTS param_edits(project TEXT,run TEXT,params TEXT,PRIMARY KEY(project,run));
         CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, expires INTEGER);
         CREATE TABLE IF NOT EXISTS training_sessions(token TEXT PRIMARY KEY, expires INTEGER);
         CREATE TABLE IF NOT EXISTS latest(project TEXT,run TEXT,status TEXT,stamp INTEGER,PRIMARY KEY(project,run));
@@ -66,12 +67,16 @@ def setup():
                 AND NOT EXISTS (SELECT 1 FROM prefs WHERE prefs.project=owners.project
                   AND kind='color' AND item=owners.run) ORDER BY rowid""").fetchall()):
             db.execute("INSERT INTO prefs VALUES(?,'color',?,?)", (p,r,json.dumps(PALETTE[i%len(PALETTE)])))
+        if "token" in [r[1] for r in db.execute("PRAGMA table_info(settings)")]:
+            db.execute("CREATE TABLE password_settings(salt BLOB, verifier BLOB)")
+            db.execute("INSERT INTO password_settings SELECT salt,verifier FROM settings")
+            db.execute("DROP TABLE settings")
+            db.execute("ALTER TABLE password_settings RENAME TO settings")
         row = db.execute("SELECT * FROM settings").fetchone()
         password = os.getenv("CSP_LAB_VIEW_PASSWORD")
         if row:
-            salt, verifier, key = row
+            salt, verifier = row
         else:
-            key = secrets.token_urlsafe(32)
             if not password:
                 password = getpass.getpass("Set dashboard password (8+ chars): ")
                 if password != getpass.getpass("Confirm: "):
@@ -85,7 +90,7 @@ def setup():
                 db.execute("DELETE FROM sessions")
                 db.execute("DELETE FROM training_sessions")
                 db.execute("DELETE FROM settings")
-                db.execute("INSERT INTO settings VALUES(?,?,?)", (salt, verifier, key))
+                db.execute("INSERT INTO settings VALUES(?,?)", (salt, verifier))
         db.execute("DELETE FROM sessions WHERE expires > 0 AND expires <= ?", (time.time(),))
 
 
@@ -171,7 +176,7 @@ def touch(db, project):
 
 
 def remove_project(db, project):
-    for table in ("events","prefs","profile","code_files","created","notices","latest"):
+    for table in ("events","prefs","profile","code_files","created","notices","latest","param_edits"):
         db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
     db.execute("DELETE FROM projects WHERE name=?", (project,))
     db.execute("UPDATE owners SET source='deleted' WHERE project=?", (project,))
@@ -187,6 +192,8 @@ def board_spec(value):
         item = dict(id=name(w["id"]),type=w["type"],metrics=[name(k) for k in w["metrics"]],
                     colors=preference("overlay",w.get("colors",{})),
                     config=preference("chart",w.get("config",{})))
+        if w.get("title"):
+            item["title"] = name(w["title"])
         for k in ("x","y","w","h"):
             if type(w[k])!=int or not 0<=w[k]<=100000:
                 raise ValueError
@@ -201,27 +208,32 @@ def rename(db, p, d):
     target = name(d["newName"])
     if d["action"]=="renameRun":
         old = [name(d[k]) for k in ("run","user","host")]
-        new = [target,*old[1:]]
-        if old==new:
-            return
+        new = [target,name(d.get("newUser",old[1])),name(d.get("newHost",old[2]))]
         a,b = json.dumps(old),json.dumps(new)
         if not db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,a)).fetchone():
             raise ValueError
-        if db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,b)).fetchone():
-            raise FileExistsError
-        db.execute("DELETE FROM owners WHERE project=? AND run=?",(p,b))
-        db.execute("DELETE FROM events WHERE project=? AND run=? AND step=-1",(p,b))
-        for table in ("owners","created","code_files","latest","notices"):
-            db.execute(f"UPDATE {table} SET run=? WHERE project=? AND run=?",(b,p,a))
-        db.execute("UPDATE events SET run=?,payload=json_set(payload,'$.run',?) WHERE project=? AND run=?",(b,target,p,a))
-        db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
+        if a!=b:
+            if db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,b)).fetchone():
+                raise FileExistsError
+            db.execute("DELETE FROM owners WHERE project=? AND run=?",(p,b))
+            db.execute("DELETE FROM events WHERE project=? AND run=? AND step=-1",(p,b))
+            for table in ("owners","created","code_files","latest","notices","param_edits"):
+                db.execute(f"UPDATE {table} SET run=? WHERE project=? AND run=?",(b,p,a))
+            db.execute("""UPDATE events SET run=?,payload=json_set(payload,'$.run',?,'$.user',?,'$.host',?)
+                          WHERE project=? AND run=?""",(b,*new,p,a))
+            db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
+        if "params" in d:
+            params = validate(dict(zip(("run","user","host"),new),params=d["params"]))["params"]
+            data = json.dumps(params,ensure_ascii=False)
+            db.execute("INSERT OR REPLACE INTO param_edits VALUES(?,?,?)",(p,b,data))
+            db.execute("UPDATE events SET payload=json_set(payload,'$.params',json(?)) WHERE project=? AND run=?",(data,p,b))
         db.execute("UPDATE profile SET revision=revision+1 WHERE project=?",(p,))
     elif target!=p:
         if db.execute("SELECT 1 FROM projects WHERE name=?",(target,)).fetchone():
             raise FileExistsError
         db.execute("DELETE FROM owners WHERE project=? AND source='deleted'",(target,))
         db.execute("UPDATE projects SET name=? WHERE name=?",(target,p))
-        for table in ("events","prefs","profile","owners","created","code_files","latest","notices"):
+        for table in ("events","prefs","profile","owners","created","code_files","latest","notices","param_edits"):
             db.execute(f"UPDATE {table} SET project=? WHERE project=?",(target,p))
 
 
@@ -306,9 +318,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({}, cookie=sid)
         cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
         sid = cookie.value if cookie else ""
-        writer = post and path == "/api/log" and secrets.compare_digest(
-            self.headers.get("Authorization", "").encode(), ("Bearer "+key).encode())
-        if not writer and post and path=="/api/log" and self.headers.get("Authorization","").startswith("Bearer "):
+        writer = False
+        if post and path=="/api/log" and self.headers.get("Authorization","").startswith("Bearer "):
             writer = db.execute("SELECT 1 FROM training_sessions WHERE token=? AND expires>?",
                                 (self.headers["Authorization"][7:],time.time())).fetchone()
         if not writer:
@@ -396,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute("DELETE FROM code_files WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM prefs WHERE project=? AND kind IN ('color','overlay','detail') AND item=?",pair)
                     db.execute("DELETE FROM created WHERE project=? AND run=?",pair)
+                    db.execute("DELETE FROM param_edits WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM latest WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM notices WHERE project=? AND run=?",pair)
                     db.execute("INSERT OR REPLACE INTO owners VALUES(?,?,?)", (*pair, "deleted"))
@@ -456,6 +468,12 @@ class Handler(BaseHTTPRequestHandler):
                     n = db.execute("SELECT count(*) FROM owners WHERE project=? AND source!='deleted'",(project,)).fetchone()[0]
                     db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'color',?,?)",
                                (*pair,json.dumps(PALETTE[(n-1)%len(PALETTE)])))
+                if start:
+                    db.execute("DELETE FROM param_edits WHERE project=? AND run=?",pair)
+                else:
+                    edited = db.execute("SELECT params FROM param_edits WHERE project=? AND run=?",pair).fetchone()
+                    if edited:
+                        e["params"] = json.loads(edited[0])
                 step = e["step"] if e["metrics"] else None
                 db.execute("DELETE FROM events WHERE project=? AND run=? AND step IS NULL", pair)
                 if step is not None:
