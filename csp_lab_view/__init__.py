@@ -26,6 +26,15 @@ def _paths(value):
     return [Path(p) for p in (value or [])]
 
 
+def _main_file():
+    """Resolve the running program, even when Run is created in an imported helper."""
+    main = sys.modules.get("__main__")
+    source = getattr(main, "__file__", None) or getattr(getattr(main, "__spec__", None), "origin", None)
+    if not source or str(source).startswith("<"):
+        return None
+    return Path(source).resolve()
+
+
 def _snapshot(entry_file, files, folders):
     """Collect the script's Python siblings and explicit extras, never following links."""
     result, seen = {}, set()
@@ -55,11 +64,9 @@ def _snapshot(entry_file, files, folders):
                          {"base64": base64.b64encode(raw).decode("ascii")})
         seen.add(real)
 
-    if entry_file is None:
-        entry_file = getattr(sys.modules["__main__"], "__file__", None)
     if entry_file is not False:
         if not entry_file or not Path(entry_file).is_file():
-            raise ValueError("Specify entry_file=__file__ or entry_file=False for extras only")
+            raise ValueError("No main script found. Set entry_file to a script path or False for extras only.")
         root = Path(entry_file).resolve().parent
         for path in sorted(root.iterdir()):
             if path.suffix.lower() == ".py" and path.is_file() and not path.is_symlink():
@@ -128,7 +135,8 @@ class Run:
         self._open = build_opener(NoRedirect).open
         if type(upload_code) is not bool:
             raise TypeError("upload_code must be True or False")
-        self.code_files = _snapshot(entry_file, code_files, code_dirs) if upload_code else {}
+        self.entry_file = _main_file() if entry_file is None else entry_file
+        self.code_files = _snapshot(self.entry_file, code_files, code_dirs) if upload_code else {}
         self._password = password or os.getenv("CSP_LAB_VIEW_PASSWORD")
         self._session = None
         if not self._password:

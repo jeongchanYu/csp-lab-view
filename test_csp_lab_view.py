@@ -13,6 +13,29 @@ from urllib.error import HTTPError
 from csp_lab_view import Run, server
 
 
+def test_main_script():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        app = root / "training"
+        app.mkdir()
+        (app / "__init__.py").write_text("", encoding="utf-8")
+        (app / "model.py").write_text("pass", encoding="utf-8")
+        (root / "helper.py").write_text(
+            "from csp_lab_view import Run\n"
+            "def build():\n"
+            "    return Run('entry', url='http://127.0.0.1', password='test-only', "
+            "upload_code=True, auto_start=False)\n", encoding="utf-8")
+        script = app / "train.py"
+        script.write_text(
+            "from pathlib import Path\nfrom helper import build\n"
+            "run = build()\nassert run.entry_file == Path(__file__).resolve()\n"
+            "assert set(run.code_files) == {'train.py','model.py','__init__.py'}\n", encoding="utf-8")
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).resolve().parent), str(root)]))
+        for args in ([str(script)], ["-m", "training.train"]):
+            subprocess.run([sys.executable, *args], env=env, cwd=root, check=True, timeout=15)
+        print("Main script passed")
+
+
 def test_server():
     with tempfile.TemporaryDirectory() as tmp:
         server.DB = Path(tmp) / "http.db"
@@ -228,4 +251,5 @@ def exercise(url):
 
 
 if __name__ == "__main__":
+    test_main_script()
     test_server()

@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.8.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.9.0-py3-none-any.whl"
 TTL = 400 * 86400
 lock = threading.Lock()
 attempts = {}
