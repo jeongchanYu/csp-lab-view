@@ -1,0 +1,523 @@
+"""CSP Lab View - Python 3.10+, standard library only."""
+import base64
+import getpass
+import hashlib
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer as Server
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+ROOT = Path(__file__).resolve().parent
+WHEEL = "csp_lab_view-0.6.0-py3-none-any.whl"
+TTL = 400 * 86400
+lock = threading.Lock()
+attempts = {}
+PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
+
+
+def digest(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600000)
+
+
+def setup():
+    global salt, verifier, key
+    with closing(sqlite3.connect(DB)) as db, db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS settings(salt BLOB, verifier BLOB, token TEXT);
+        CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS training_sessions(token TEXT PRIMARY KEY, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS latest(project TEXT,run TEXT,status TEXT,stamp INTEGER,PRIMARY KEY(project,run));
+        CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,run TEXT,status TEXT,stamp INTEGER);
+        CREATE INDEX IF NOT EXISTS live_status ON latest(status,stamp);
+        CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS flags(key TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS created(project TEXT, run TEXT, stamp INTEGER, PRIMARY KEY(project,run));
+        CREATE TABLE IF NOT EXISTS profile(project TEXT PRIMARY KEY, used INTEGER, icon INTEGER, color TEXT);
+        CREATE TABLE IF NOT EXISTS prefs(project TEXT, kind TEXT, item TEXT, value TEXT,
+                                         PRIMARY KEY(project,kind,item));
+        CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, run TEXT, step INTEGER, payload TEXT);
+        CREATE TABLE IF NOT EXISTS code_files(project TEXT, run TEXT, files TEXT,
+                                               PRIMARY KEY(project,run));
+        CREATE TABLE IF NOT EXISTS owners(project TEXT, run TEXT, source TEXT, PRIMARY KEY(project,run));
+        CREATE INDEX IF NOT EXISTS by_source ON owners(source);
+        CREATE INDEX IF NOT EXISTS by_run ON events(project,run,step);
+        CREATE INDEX IF NOT EXISTS by_project ON events(project,id);
+        """)
+        if "revision" not in [r[1] for r in db.execute("PRAGMA table_info(profile)")]:
+            db.execute("ALTER TABLE profile ADD COLUMN revision INTEGER DEFAULT 0")
+        db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
+        db.execute("""INSERT OR IGNORE INTO profile(project,used,icon,color)
+                    SELECT name, coalesce((SELECT max(id) FROM events WHERE project=name),0),0,'#8b2131'
+                    FROM projects""")
+        db.execute("""INSERT OR IGNORE INTO created SELECT project,run,min(json_extract(payload,'$.time'))
+                      FROM events WHERE step IS NULL OR step>=0 GROUP BY project,run""")
+        for i,(p,r) in enumerate(db.execute("""SELECT project,run FROM owners WHERE source!='deleted'
+                AND NOT EXISTS (SELECT 1 FROM prefs WHERE prefs.project=owners.project
+                  AND kind='color' AND item=owners.run) ORDER BY rowid""").fetchall()):
+            db.execute("INSERT INTO prefs VALUES(?,'color',?,?)", (p,r,json.dumps(PALETTE[i%len(PALETTE)])))
+        row = db.execute("SELECT * FROM settings").fetchone()
+        password = os.getenv("CSP_LAB_VIEW_PASSWORD")
+        if row:
+            salt, verifier, key = row
+        else:
+            key = secrets.token_urlsafe(32)
+            if not password:
+                password = getpass.getpass("Set dashboard password (8+ chars): ")
+                if password != getpass.getpass("Confirm: "):
+                    raise SystemExit("Passwords do not match")
+        if password is not None:
+            if len(password) < 8:
+                raise SystemExit("Use 8+ characters")
+            if not row or not secrets.compare_digest(digest(password, salt), verifier):
+                salt = secrets.token_bytes(16)
+                verifier = digest(password, salt)
+                db.execute("DELETE FROM sessions")
+                db.execute("DELETE FROM training_sessions")
+                db.execute("DELETE FROM settings")
+                db.execute("INSERT INTO settings VALUES(?,?,?)", (salt, verifier, key))
+        db.execute("DELETE FROM sessions WHERE expires > 0 AND expires <= ?", (time.time(),))
+
+
+def name(s):
+    if not isinstance(s, str) or not s.strip() or len(s) > 160 or not s.isprintable():
+        raise ValueError
+    return s.strip()
+
+
+def validate(d):
+    if not isinstance(d, dict):
+        raise ValueError
+    status = d.get("status", "running")
+    if status not in ("running", "finished", "failed", "stopped"):
+        raise ValueError
+    step = d.get("step", 0)
+    if type(step) != int or not 0 <= step < 2**53:
+        raise ValueError
+    metrics = d.get("metrics", {})
+    if not isinstance(metrics, dict) or len(metrics) > 256:
+        raise ValueError
+    for k, v in metrics.items():
+        if name(k) != k or type(v) not in (int, float) or not math.isfinite(v):
+            raise ValueError
+    params = d.get("params", {})
+    if not isinstance(params, dict) or len(json.dumps(params)) > 32768:
+        raise ValueError
+    for k, v in params.items():
+        if name(k) != k or type(v) not in (str, int, float, bool) or (type(v) is float and not math.isfinite(v)):
+            raise ValueError
+    return dict(begin=d.get("begin") is True, run=name(d["run"]), user=name(d.get("user", "-")), host=name(d.get("host", "-")), status=status, params=params,
+                step=step, metrics=metrics, time=int(time.time()*1000))
+
+
+def color(value):
+    if not isinstance(value, str) or not re.fullmatch("#[0-9a-fA-F]{6}", value):
+        raise ValueError
+    return value
+
+
+def preference(kind, v):
+    if kind in ("dashboard","detail"):
+        return board_spec(v)
+    if kind in ("box","widgetMin","widgetMax"):
+        if not isinstance(v,list) or len(v)!=2 or not all(type(n) is int for n in v):
+            raise ValueError
+        if not (1<=v[0]<=1000 and 100<=v[1]<=3000):
+            raise ValueError
+        return v
+    if kind == "overlay":
+        if not isinstance(v,dict) or len(v)>256:
+            raise ValueError
+        return {name(k):color(c) for k,c in v.items()}
+    if kind == "color":
+        return color(v)
+    if kind == "order" and isinstance(v, list):
+        return [name(k) for k in v]
+    if kind == "columns" and v in (1, 2, 3):
+        return int(v)
+    if kind == "size" and isinstance(v, list) and len(v) == 2:
+        if all(type(x) is int for x in v) and 1 <= v[0] <= 3 and 5 <= v[1] <= 24:
+            return v
+    if kind == "chart" and isinstance(v, dict):
+        result = {}
+        for axis in ("x", "y"):
+            log = result[axis+"log"] = bool(v.get(axis+"log"))
+            lo, hi = v.get(axis+"min"), v.get(axis+"max")
+            for n in (lo, hi):
+                if n is not None and (type(n) not in (int,float) or not math.isfinite(n) or (log and n <= 0)):
+                    raise ValueError
+            if lo is not None and hi is not None and lo >= hi:
+                raise ValueError
+            result[axis+"min"], result[axis+"max"] = lo, hi
+        for k in ("min","max","widgetMin","widgetMax"):
+            result[k] = bool(v.get(k))
+        return result
+    raise ValueError
+
+
+def touch(db, project):
+    db.execute("""INSERT INTO profile(project,used,icon,color) VALUES(?,?,0,'#8b2131')
+                  ON CONFLICT(project) DO UPDATE SET used=excluded.used""", (project, time.time_ns()))
+
+
+def remove_project(db, project):
+    for table in ("events","prefs","profile","code_files","created","notices","latest"):
+        db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
+    db.execute("DELETE FROM projects WHERE name=?", (project,))
+    db.execute("UPDATE owners SET source='deleted' WHERE project=?", (project,))
+
+
+def board_spec(value):
+    if not isinstance(value,dict) or not isinstance(value.get("items"),list) or len(value["items"])>512:
+        raise ValueError
+    output = {"items":[], "known":[name(k) for k in value.get("known",[])]}
+    for w in value["items"]:
+        if not isinstance(w,dict) or w["type"] not in ("graph","min","max"):
+            raise ValueError
+        item = dict(id=name(w["id"]),type=w["type"],metrics=[name(k) for k in w["metrics"]],
+                    colors=preference("overlay",w.get("colors",{})),
+                    config=preference("chart",w.get("config",{})))
+        for k in ("x","y","w","h"):
+            if type(w[k])!=int or not 0<=w[k]<=100000:
+                raise ValueError
+            item[k]=w[k]
+        if item["w"]<1 or item["h"]<1 or item["x"]+item["w"]>60 or item["h"]>200 or not item["metrics"]:
+            raise ValueError
+        output["items"].append(item)
+    return output
+
+
+def rename(db, p, d):
+    target = name(d["newName"])
+    if d["action"]=="renameRun":
+        old = [name(d[k]) for k in ("run","user","host")]
+        new = [target,*old[1:]]
+        if old==new:
+            return
+        a,b = json.dumps(old),json.dumps(new)
+        if not db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,a)).fetchone():
+            raise ValueError
+        if db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,b)).fetchone():
+            raise FileExistsError
+        db.execute("DELETE FROM owners WHERE project=? AND run=?",(p,b))
+        db.execute("DELETE FROM events WHERE project=? AND run=? AND step=-1",(p,b))
+        for table in ("owners","created","code_files","latest","notices"):
+            db.execute(f"UPDATE {table} SET run=? WHERE project=? AND run=?",(b,p,a))
+        db.execute("UPDATE events SET run=?,payload=json_set(payload,'$.run',?) WHERE project=? AND run=?",(b,target,p,a))
+        db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
+        db.execute("UPDATE profile SET revision=revision+1 WHERE project=?",(p,))
+    elif target!=p:
+        if db.execute("SELECT 1 FROM projects WHERE name=?",(target,)).fetchone():
+            raise FileExistsError
+        db.execute("DELETE FROM owners WHERE project=? AND source='deleted'",(target,))
+        db.execute("UPDATE projects SET name=? WHERE name=?",(target,p))
+        for table in ("events","prefs","profile","owners","created","code_files","latest","notices"):
+            db.execute(f"UPDATE {table} SET project=? WHERE project=?",(target,p))
+
+
+def notify_status(db,p,r,status,stamp):
+    db.execute("INSERT OR REPLACE INTO latest VALUES(?,?,?,?)",(p,r,status,stamp))
+    if status in ("finished","failed","stopped"):
+        db.execute("INSERT INTO notices(project,run,status,stamp) VALUES(?,?,?,?)",(p,r,status,stamp))
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 20
+
+    def reply(self, data, code=200, cookie=None, mime="application/json"):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        cookie = cookie or getattr(self, "renew", None)
+        if cookie:
+            age = "; Max-Age=0" if cookie == "-" else (f"; Max-Age={TTL}" if getattr(self, "renew", None) else "")
+            self.send_header("Set-Cookie", f"http_sid={cookie}; HttpOnly; SameSite=Strict; Path=/{age}")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path in ("/packages","/packages/") and getattr(self.server,"wheel",None):
+            page = f'<a href="/packages/{WHEEL}">{WHEEL}</a>'
+            return self.reply(page.encode(), mime="text/html")
+        if self.path == "/packages/"+WHEEL and getattr(self.server,"wheel",None):
+            return self.reply(self.server.wheel, mime="application/octet-stream")
+        if self.path == "/":
+            return self.reply((ROOT/"index.html").read_bytes(), mime="text/html")
+        try:
+            with closing(sqlite3.connect(DB, timeout=10)) as db, db:
+                self.route(db)
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            self.reply({}, 400)
+        except FileExistsError:
+            self.reply({"error":"duplicate"},409)
+        except sqlite3.Error:
+            self.reply({}, 503)
+
+    do_POST = do_GET
+
+    def route(self, db):
+        url = urlsplit(self.path)
+        path = url.path
+        post = self.command == "POST"
+        if post:
+            size = int(self.headers.get("Content-Length", "0"))
+            limit = 20 * 1024 * 1024 if path == "/api/log" else 4194304
+            if not 0 < size <= limit or self.headers.get_content_type() != "application/json":
+                raise ValueError
+            d = json.loads(self.rfile.read(size))
+            if not isinstance(d, dict):
+                raise ValueError
+        if post and path in ("/api/login","/api/training-session"):
+            ip = self.client_address[0]
+            with lock:
+                recent = [t for t in attempts.get(ip, []) if t > time.time()-60]
+                if len(recent) >= 8:
+                    return self.reply({}, 429)
+                attempts[ip] = recent + [time.time()]
+            if not isinstance(d.get("password"), str) or not secrets.compare_digest(digest(d["password"], salt), verifier):
+                return self.reply({}, 401)
+            with lock:
+                attempts.pop(ip, None)
+            sid = secrets.token_urlsafe(32)
+            if path == "/api/training-session":
+                db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
+                db.execute("INSERT INTO training_sessions VALUES(?,?)",(sid,time.time()+43200))
+                db.commit()
+                return self.reply({"token":sid})
+            if d.get("remember") is True:
+                self.renew = sid
+            db.execute("INSERT INTO sessions VALUES(?,?)", (sid, 0 if hasattr(self, "renew") else time.time()+86400))
+            db.commit()
+            return self.reply({}, cookie=sid)
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
+        sid = cookie.value if cookie else ""
+        writer = post and path == "/api/log" and secrets.compare_digest(
+            self.headers.get("Authorization", "").encode(), ("Bearer "+key).encode())
+        if not writer and post and path=="/api/log" and self.headers.get("Authorization","").startswith("Bearer "):
+            writer = db.execute("SELECT 1 FROM training_sessions WHERE token=? AND expires>?",
+                                (self.headers["Authorization"][7:],time.time())).fetchone()
+        if not writer:
+            session = db.execute("SELECT expires FROM sessions WHERE id=?", (sid,)).fetchone()
+            if not session or (session[0] and session[0] <= time.time()):
+                return self.reply({}, 401)
+            if not session[0] and path in ("/api/projects", "/api/catalog"):
+                self.renew = sid
+        if post and path == "/api/logout":
+            db.execute("DELETE FROM sessions WHERE id=?", (sid,))
+            db.commit()
+            return self.reply({}, cookie="-")
+        if post and path == "/api/demo":
+            from .demo import seed
+            seed(db, PALETTE)
+            db.commit()
+            seed(db, PALETTE, large=True)
+            db.commit()
+            return self.reply({})
+        if post and path == "/api/remove-projects":
+            targets = d["projects"]
+            if not isinstance(targets,list) or not targets:
+                raise ValueError
+            db.execute("BEGIN IMMEDIATE")
+            for target in targets:
+                remove_project(db,name(target))
+            db.commit()
+            return self.reply({})
+        if not post and path == "/api/notices":
+            now=int(time.time()*1000)
+            if db.execute("SELECT 1 FROM latest WHERE status='running' AND stamp<? LIMIT 1",(now-75000,)).fetchone():
+                db.execute("BEGIN IMMEDIATE")
+                for p,r,t in db.execute("SELECT project,run,stamp FROM latest WHERE status='running' AND stamp<?",(now-75000,)).fetchall():
+                    notify_status(db,p,r,"stopped",t+75000)
+                db.commit()
+            return self.reply([dict(id=i,project=p,run=json.loads(r),status=s,time=t)
+                               for i,p,r,s,t in db.execute("SELECT * FROM notices ORDER BY id DESC LIMIT 100")])
+        if not post and path == "/api/catalog":
+            rows = db.execute("""SELECT p.project,p.icon,p.color,p.used,p.revision,
+                        (SELECT count(*) FROM owners WHERE project=p.project AND source!='deleted')
+                        FROM profile p ORDER BY used DESC, p.rowid DESC""")
+            return self.reply([dict(name=n,icon=i,color=c,used=t//1000000,count=m,revision=v,wheel=bool(getattr(self.server,"wheel",None))) for n,i,c,t,v,m in rows])
+        if not post and path == "/api/prefs":
+            project = name(parse_qs(url.query)["project"][0])
+            return self.reply([[k, i, json.loads(v)] for k,i,v in db.execute(
+                "SELECT kind,item,value FROM prefs WHERE project=?", (project,))])
+        if post and path == "/api/code":
+            pair = (name(d["project"]), json.dumps([name(d[k]) for k in ("run","user","host")]))
+            row = db.execute("SELECT files FROM code_files WHERE project=? AND run=?", pair).fetchone()
+            return self.reply(json.loads(row[0]) if row else {})
+        if post and path in ("/api/manage","/api/preference","/api/delete"):
+            project = name(d["project"])
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
+                return self.reply({},404)
+            if path == "/api/manage":
+                if d["action"]=="renameRun":
+                    rename(db,project,d)
+                elif d["action"] == "remove":
+                    remove_project(db,project)
+                elif d["action"] == "open":
+                    touch(db,project)
+                elif d["action"] == "edit":
+                    if type(d["icon"]) is not int or not 0 <= d["icon"] < 24:
+                        raise ValueError
+                    db.execute("UPDATE profile SET color=?, icon=? WHERE project=?",
+                               (color(d["color"]),d["icon"],project))
+                    if d.get("newName"):
+                        rename(db,project,d)
+                else:
+                    raise ValueError
+            elif path == "/api/preference":
+                kind = d["kind"]
+                item = name(d["item"]) if kind not in ("color","overlay","detail") else json.dumps([name(d[k]) for k in ("run","user","host")])
+                val = preference(kind,d["value"])
+                db.execute("INSERT OR REPLACE INTO prefs VALUES(?,?,?,?)",(project,kind,item,json.dumps(val)))
+            else:
+                batch = d.get("batch",[d])
+                if not isinstance(batch,list) or not batch:
+                    raise ValueError
+                for entry in batch:
+                    ident = [name(entry[k]) for k in ("run","user","host")]
+                    pair = (project,json.dumps(ident))
+                    db.execute("DELETE FROM events WHERE project=? AND run=?", pair)
+                    db.execute("DELETE FROM code_files WHERE project=? AND run=?",pair)
+                    db.execute("DELETE FROM prefs WHERE project=? AND kind IN ('color','overlay','detail') AND item=?",pair)
+                    db.execute("DELETE FROM created WHERE project=? AND run=?",pair)
+                    db.execute("DELETE FROM latest WHERE project=? AND run=?",pair)
+                    db.execute("DELETE FROM notices WHERE project=? AND run=?",pair)
+                    db.execute("INSERT OR REPLACE INTO owners VALUES(?,?,?)", (*pair, "deleted"))
+                    db.execute("INSERT INTO events(project,run,step,payload) VALUES(?,?,-1,?)",
+                               (*pair, json.dumps(dict(run=ident[0], user=ident[1], host=ident[2], deleted=True))))
+            db.commit()
+            return self.reply({})
+        if post and path in ("/api/project", "/api/log"):
+            project = name(d["project"])
+            rows = []
+            if path == "/api/log":
+                batch = d.get("batch", [d])
+                if not isinstance(batch, list) or not 1 <= len(batch) <= 10000:
+                    raise ValueError
+                rows = [(validate(e), name(e.get("source","manual")), e.get("start")) for e in batch]
+            db.execute("BEGIN IMMEDIATE")
+            if len(rows)==1 and not rows[0][2] and rows[0][1]!="manual":
+                e,source,_=rows[0]
+                prior=db.execute("SELECT project,run FROM owners WHERE source=?",(source,)).fetchone()
+                if prior and source not in ("sample","deleted"):
+                    project=prior[0]
+                    e["run"],e["user"],e["host"]=json.loads(prior[1])
+            db.execute("INSERT OR IGNORE INTO projects VALUES(?)", (project,))
+            if not rows or any(e["begin"] or e["metrics"] for e,_,_ in rows):
+                touch(db, project)
+            if path == "/api/project" and "icon" in d:
+                if type(d["icon"]) is not int or not 0 <= d["icon"] < 24:
+                    raise ValueError
+                db.execute("UPDATE profile SET icon=?,color=? WHERE project=?", (d["icon"],color(d["color"]),project))
+            for e, source, start in rows:
+                pair = (project, json.dumps([e[k] for k in ("run","user","host")]))
+                owner = db.execute("SELECT source FROM owners WHERE project=? AND run=?", pair).fetchone()
+                if owner and owner[0] != source and not (start and (e["metrics"] or e["begin"])):
+                    db.rollback()
+                    return self.reply({}, 409)
+                db.execute("INSERT OR IGNORE INTO created VALUES(?,?,?)",(*pair,e["time"]))
+                e["created"] = db.execute("SELECT stamp FROM created WHERE project=? AND run=?",pair).fetchone()[0]
+                if start and (e["metrics"] or e["begin"]):
+                    files = d.get("code_files", {})
+                    if not isinstance(files,dict) or len(files)>2048 or (files and len(rows)!=1):
+                        raise ValueError
+                    total = 0
+                    for filename, content in files.items():
+                        if (not filename.isprintable() or len(filename)>1024 or "\\" in filename
+                                or any(s in ("", ".", "..") for s in filename.split("/"))):
+                            raise ValueError
+                        if isinstance(content,str):
+                            total += len(content.encode())
+                        elif isinstance(content,dict) and set(content)=={"base64"}:
+                            total += len(base64.b64decode(content["base64"], validate=True))
+                        else:
+                            raise ValueError
+                    if total > 12*1024*1024:
+                        raise ValueError
+                    db.execute("INSERT OR REPLACE INTO code_files VALUES(?,?,?)", (*pair,json.dumps(files,ensure_ascii=False)))
+                db.execute("INSERT OR REPLACE INTO owners VALUES(?,?,?)", (*pair, source))
+                if not owner or owner[0] == "deleted":
+                    n = db.execute("SELECT count(*) FROM owners WHERE project=? AND source!='deleted'",(project,)).fetchone()[0]
+                    db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'color',?,?)",
+                               (*pair,json.dumps(PALETTE[(n-1)%len(PALETTE)])))
+                step = e["step"] if e["metrics"] else None
+                db.execute("DELETE FROM events WHERE project=? AND run=? AND step IS NULL", pair)
+                if step is not None:
+                    previous = db.execute("SELECT payload FROM events WHERE project=? AND run=? AND step=?",(*pair,step)).fetchone()
+                    if previous:
+                        original=json.loads(previous[0])
+                        e["metrics"]={**original["metrics"],**e["metrics"]}
+                        e["pointTime"]=original.get("pointTime",original["time"])
+                        db.execute("DELETE FROM events WHERE project=? AND run=? AND step=?", (*pair, step))
+                notify_status(db,*pair,e["status"],e["time"])
+                db.execute("INSERT INTO events(project,run,step,payload) VALUES(?,?,?,?)",
+                           (*pair, step, json.dumps(e, ensure_ascii=False)))
+            db.commit()
+            return self.reply({"saved": len(rows)})
+        if not post and path == "/api/projects":
+            return self.reply([r[0] for r in db.execute("SELECT name FROM projects ORDER BY rowid DESC")])
+        if not post and path == "/api/events":
+            q = parse_qs(url.query)
+            rows = db.execute("SELECT id,payload FROM events WHERE project=? AND id>? ORDER BY id LIMIT 1000",
+                              (q["project"][0], int(q["after"][0]))).fetchall()
+            now = int(time.time()*1000)
+            out = []
+            for i, payload in rows:
+                event = json.loads(payload)
+                if event.get("status") == "running" and now-event["time"] > 75000:
+                    event["status"] = "stopped"
+                out.append([i,event])
+            return self.reply(dict(now=now,rows=out))
+        self.reply({}, 404)
+
+
+def main():
+    import argparse
+    global DB
+    parser = argparse.ArgumentParser(prog="csp-lab-view")
+    parser.add_argument("--host", default=os.getenv("CSP_LAB_VIEW_HOST"))
+    parser.add_argument("--port", type=int, default=int(os.getenv("CSP_LAB_VIEW_PORT", "8765")))
+    parser.add_argument("--data", type=Path, default=os.getenv("CSP_LAB_VIEW_DATA", "csp-lab-view-data"))
+    parser.add_argument("--http", action="store_true", help="Allow HTTP on a network interface")
+    parser.add_argument("--start", action="store_true", help="Start HTTP on all interfaces unless --host is specified")
+    args = parser.parse_args()
+    args.host = args.host or ("0.0.0.0" if args.start else "127.0.0.1")
+    args.http = args.http or args.start
+    if not 1 <= args.port <= 65535:
+        parser.error("Invalid port")
+    if args.host not in ("127.0.0.1","localhost"):
+        if not args.http:
+            parser.error("Use --start or --http for network access")
+        print("Warning: HTTP is unencrypted. Restrict access to a trusted LAN or VPN.")
+    args.data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    DB = args.data / "runs.db"
+    setup()
+    address = (args.host, args.port)
+    with Server(address, Handler) as server:
+        host = args.host
+        if host == "0.0.0.0":
+            print(f"Listening on all interfaces. Remote URL: http://<server-ip>:{args.port}")
+            host = "127.0.0.1"
+        print(f"CSP Lab View http://{host}:{args.port}")
+        wheel = Path.cwd()/WHEEL
+        if wheel.is_file() and not wheel.is_symlink():
+            server.wheel=wheel.read_bytes()
+            print("Local pip package: /packages/"+WHEEL)
+        print("Training clients: set CSP_LAB_VIEW_PASSWORD to the dashboard password.", flush=True)
+        server.serve_forever()

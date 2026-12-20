@@ -1,0 +1,221 @@
+"""Lightweight CSP Lab View training client."""
+import atexit
+from urllib.error import HTTPError
+import time
+import base64
+import sys
+import getpass
+import json
+import os
+import socket
+import threading
+import uuid
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _paths(value):
+    if isinstance(value, (str, os.PathLike)):
+        return [Path(value)]
+    return [Path(p) for p in (value or [])]
+
+
+def _snapshot(entry_file, files, folders):
+    """Collect the script's Python siblings and explicit extras, never following links."""
+    result, seen = {}, set()
+    remaining = 12 * 1024 * 1024
+
+    def add(path, label):
+        nonlocal remaining
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected a regular file: {path}")
+        real = path.resolve()
+        if real in seen:
+            return
+        if label in result:
+            raise ValueError(f"Duplicate attachment path: {label}")
+        if len(result) >= 2048 or len(label) > 1024 or not label.isprintable():
+            raise ValueError("Too many files or invalid attachment name")
+        with path.open("rb") as f:
+            raw = f.read(remaining + 1)
+        remaining -= len(raw)
+        if remaining < 0:
+            raise ValueError("Attachments exceed 12 MiB. Select fewer files or smaller folders.")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+        result[label] = (text if text is not None and "\0" not in text else
+                         {"base64": base64.b64encode(raw).decode("ascii")})
+        seen.add(real)
+
+    if entry_file is None:
+        entry_file = getattr(sys.modules["__main__"], "__file__", None)
+    if entry_file is not False:
+        if not entry_file or not Path(entry_file).is_file():
+            raise ValueError("Specify entry_file=__file__ or entry_file=False for extras only")
+        root = Path(entry_file).resolve().parent
+        for path in sorted(root.iterdir()):
+            if path.suffix.lower() == ".py" and path.is_file() and not path.is_symlink():
+                add(path, path.name)
+    for index, path in enumerate(_paths(files), 1):
+        add(path, f"files/{index}/{path.name}")
+    for index, folder in enumerate(_paths(folders), 1):
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError(f"Expected a regular directory: {folder}")
+        folder = folder.resolve()
+        def fail(error):
+            raise error
+        for current, dirs, names in os.walk(folder, onerror=fail, followlinks=False):
+            here = Path(current)
+            dirs[:] = sorted(d for d in dirs if d not in {".git", ".venv", "__pycache__"}
+                             and not (here/d).is_symlink()
+                             and not getattr(here/d, "is_junction", lambda: False)())
+            for filename in sorted(names):
+                path = here / filename
+                if path.is_file() and not path.is_symlink():
+                    add(path, f"folders/{index}/{folder.name}/{path.relative_to(folder).as_posix()}")
+    return result
+
+
+_active = set()
+_installed = False
+
+
+def _close_open(status):
+    for run in list(_active):
+        if run.pid == os.getpid():
+            try:
+                run.finish(status)
+            except Exception:
+                pass  # Server also checks the last signal if shutdown cannot be sent.
+
+
+def _watch(run):
+    global _installed
+    if not _installed:
+        previous = sys.excepthook
+
+        def report(kind, value, tb):
+            _close_open("stopped" if issubclass(kind, KeyboardInterrupt) else "failed")
+            previous(kind, value, tb)
+
+        sys.excepthook = report
+        atexit.register(_close_open, "stopped")
+        _installed = True
+    _active.add(run)
+
+
+class Run:
+    def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, key=None, timeout=5,
+                 upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True):
+        self.params = params or {}
+        self._stop = threading.Event()
+        self._worker = None
+        self.user = user or os.getenv("CSP_LAB_VIEW_USER") or getpass.getuser()
+        self.source = uuid.uuid4().hex
+        self.started = False
+        self.url = (url or os.environ["CSP_LAB_VIEW_URL"]).rstrip("/") + "/api/log"
+        dest = urlsplit(self.url)
+        if dest.scheme != "http" or not dest.hostname:
+            raise ValueError("Use http://IP:PORT")
+        self._open = build_opener(NoRedirect).open
+        if type(upload_code) is not bool:
+            raise TypeError("upload_code must be True or False")
+        self.code_files = _snapshot(entry_file, code_files, code_dirs) if upload_code else {}
+        self._password = password or (None if key else os.getenv("CSP_LAB_VIEW_PASSWORD"))
+        self.key = None if self._password else (key or os.getenv("CSP_LAB_VIEW_KEY"))
+        if not self._password and not self.key:
+            raise ValueError("Set CSP_LAB_VIEW_PASSWORD to the dashboard password")
+        self.project = project
+        self.name = name or uuid.uuid4().hex
+        self.host = socket.gethostname()
+        self.timeout = timeout
+        self.pid = os.getpid()
+        self._last = 0
+        self._lock = threading.RLock()
+        if auto_start:
+            self.start()
+
+    def start(self):
+        with self._lock:
+            if self._stop.is_set():
+                raise RuntimeError("Run already closed")
+            if not self.started:
+                self._send(begin=True)
+                self.started = True
+                self.code_files.clear()
+                _watch(self)
+                self._worker = threading.Thread(target=self._heartbeat, daemon=True)
+                self._worker.start()
+        return self
+
+    def _send(self, **data):
+        payload = dict(project=self.project, run=self.name, host=self.host, user=self.user,
+                       source=self.source, params=self.params, start=not self.started, **data)
+        if not self.started and self.code_files:
+            payload["code_files"] = self.code_files
+        body = json.dumps(payload, allow_nan=False, ensure_ascii=False).encode()
+        if len(body) > 20 * 1024 * 1024:
+            raise ValueError("Encoded request exceeds 20 MiB")
+        for attempt in range(2):
+            if not self.key:
+                login = Request(self.url.removesuffix("/log")+"/training-session",
+                                json.dumps({"password":self._password}).encode(),
+                                {"Content-Type":"application/json"})
+                with self._open(login, timeout=self.timeout) as response:
+                    self.key = json.load(response)["token"]
+            req = Request(self.url, body,
+                          {"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
+            try:
+                with self._open(req, timeout=self.timeout) as response:
+                    result = json.load(response)["saved"]
+                    self._last = time.monotonic()
+                    return result
+            except HTTPError as error:
+                if error.code != 401 or not self._password or attempt:
+                    raise
+                self.key = None
+
+    def log(self, epoch, metrics):
+        if int(epoch) != epoch or epoch < 0 or not metrics:
+            raise ValueError("Use a non-negative integer epoch and non-empty metrics")
+        with self._lock:
+            self.start()
+            return self._send(step=int(epoch), metrics={k: float(v) for k, v in metrics.items()})
+
+    def _heartbeat(self):
+        while not self._stop.wait(max(1, self._last + 20 - time.monotonic())):
+            with self._lock:
+                if not self._stop.is_set() and time.monotonic() - self._last >= 20:
+                    try:
+                        self._send(heartbeat=True)
+                    except Exception:
+                        self._last = time.monotonic()
+
+    def finish(self, status="finished"):
+        with self._lock:
+            if self._stop.is_set():
+                return
+            self._stop.set()
+            _active.discard(self)
+            if self.started:
+                return self._send(status=status)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            self.finish()
+        else:
+            try:
+                self.finish("failed")
+            except Exception:
+                pass

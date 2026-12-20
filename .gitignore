@@ -1,0 +1,31 @@
+# Local server data, credentials and training output
+csp-lab-view-data/
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+*.key
+*.pem
+*.log
+*.pt
+*.pth
+*.ckpt
+*.onnx
+runs/
+checkpoints/
+
+# Python build and local tools
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.whl
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
