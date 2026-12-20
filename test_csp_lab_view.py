@@ -177,12 +177,42 @@ def exercise(url):
     request("manage",dict(**ident,action="renameRun",newName="second",newUser="usr",newHost="gpu-edited",params={"lr":0.03,"test":True}))
     request("manage",dict(project="merge",action="edit",newName="renamed",icon=0,color="#123456"))
     client.log(3, {"train/loss":4})
-    client.finish()
+    for invalid in ("bad", "running", None):
+        try:
+            client.finish(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid status accepted")
+    with patch.object(client, "_send", side_effect=TimeoutError):
+        try:
+            client.finish()
+        except TimeoutError:
+            pass
+        else:
+            raise AssertionError("finish not retried")
+    assert client.finish() == 1
+    assert client.finish() is None
     events = request("events?project=renamed&after=0")[0]["rows"]
     assert [e["metrics"] for _,e in events if e["metrics"]] == [{"train/loss":4,"test/loss":2}]
     assert all((e["run"],e["user"],e["host"],e["params"])==("second","usr","gpu-edited",{"lr":0.03,"test":True}) for _,e in events)
     assert any(k=="detail" and "second" in item for k,item,_ in request("prefs?project=renamed")[0])
     assert all(v["items"][0]["title"]=="제목" for k,i,v in request("prefs?project=renamed")[0] if k in ("detail","dashboard"))
+    assert events[-1][1]["status"] == "finished"
+    edited = dict(project="renamed", run="second", user="usr", host="gpu-edited")
+    edit = dict(**edited, action="editMetric", metric="test/loss", step=3, previous=2, value=0.123)
+    request("manage", edit)
+    denied(409, lambda: request("manage", edit))
+    denied(404, lambda: request("manage", dict(edit, step=4)))
+    denied(404, lambda: request("manage", dict(edit, metric="unknown")))
+    denied(400, lambda: request("manage", dict(edit, value=float("inf"))))
+    denied(400, lambda: request("manage", dict(**edited, action="renameRun",newName="other",status="bad")))
+    for status in ("failed", "running", "stopped", "finished"):
+        request("manage",dict(**edited,action="renameRun",newName="second",status=status))
+        after = request("events?project=renamed&after=0")[0]["rows"]
+        assert after[-1][1]["status"]==status
+        assert after[0][1]["metrics"]=={"train/loss":4, "test/loss":0.123}
+        assert after[0][1]["time"]==events[0][1]["time"]
     request("demo",{})
     assert any(p["count"]==100 for p in request("catalog")[0])
     demo = dict(project="Vision Models",run="ResNet-50",user="minsu",host="gpu-01")

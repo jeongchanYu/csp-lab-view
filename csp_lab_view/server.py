@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.7.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.8.0-py3-none-any.whl"
 TTL = 400 * 86400
 lock = threading.Lock()
 attempts = {}
@@ -204,6 +204,42 @@ def board_spec(value):
     return output
 
 
+def edit_metric(db, project, d):
+    ident = json.dumps([name(d[k]) for k in ("run", "user", "host")])
+    metric, step, value = name(d["metric"]), d["step"], d["value"]
+    validate({"run": d["run"], "step": step, "metrics": {metric: value}})
+    row = db.execute("SELECT id,payload FROM events WHERE project=? AND run=? AND step=?",
+                     (project, ident, step)).fetchone()
+    if not row:
+        raise FileNotFoundError
+    point = json.loads(row[1])
+    if metric not in point["metrics"]:
+        raise FileNotFoundError
+    if point["metrics"][metric] != d["previous"]:
+        return False
+    point["metrics"][metric] = value
+    db.execute("UPDATE events SET payload=? WHERE id=?", (json.dumps(point, ensure_ascii=False), row[0]))
+    db.execute("UPDATE profile SET revision=revision+1 WHERE project=?", (project,))
+    return True
+
+
+def set_run_status(db, project, ident, status):
+    if status not in ("running", "finished", "failed", "stopped"):
+        raise ValueError
+    row = db.execute("SELECT payload FROM events WHERE project=? AND run=? AND (step IS NULL OR step>=0) ORDER BY id DESC LIMIT 1",
+                     (project, ident)).fetchone()
+    if not row:
+        raise ValueError
+    point = json.loads(row[0])
+    stamp = int(time.time()*1000)
+    point.update(status=status, time=stamp, metrics={}, step=0, begin=False)
+    point.pop("pointTime", None)
+    db.execute("DELETE FROM events WHERE project=? AND run=? AND step IS NULL", (project, ident))
+    db.execute("INSERT INTO events(project,run,step,payload) VALUES(?,?,NULL,?)",
+               (project, ident, json.dumps(point, ensure_ascii=False)))
+    notify_status(db, project, ident, status, stamp)
+
+
 def rename(db, p, d):
     target = name(d["newName"])
     if d["action"]=="renameRun":
@@ -227,6 +263,8 @@ def rename(db, p, d):
             data = json.dumps(params,ensure_ascii=False)
             db.execute("INSERT OR REPLACE INTO param_edits VALUES(?,?,?)",(p,b,data))
             db.execute("UPDATE events SET payload=json_set(payload,'$.params',json(?)) WHERE project=? AND run=?",(data,p,b))
+        if "status" in d:
+            set_run_status(db, p, b, d["status"])
         db.execute("UPDATE profile SET revision=revision+1 WHERE project=?",(p,))
     elif target!=p:
         if db.execute("SELECT 1 FROM projects WHERE name=?",(target,)).fetchone():
@@ -238,8 +276,9 @@ def rename(db, p, d):
 
 
 def notify_status(db,p,r,status,stamp):
+    previous = db.execute("SELECT status FROM latest WHERE project=? AND run=?", (p, r)).fetchone()
     db.execute("INSERT OR REPLACE INTO latest VALUES(?,?,?,?)",(p,r,status,stamp))
-    if status in ("finished","failed","stopped"):
+    if status in ("finished","failed","stopped") and previous != (status,):
         db.execute("INSERT INTO notices(project,run,status,stamp) VALUES(?,?,?,?)",(p,r,status,stamp))
 
 
@@ -376,7 +415,17 @@ class Handler(BaseHTTPRequestHandler):
             if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
                 return self.reply({},404)
             if path == "/api/manage":
-                if d["action"]=="renameRun":
+                if d["action"] == "editMetric":
+                    try:
+                        changed = edit_metric(db, project, d)
+                    except FileNotFoundError:
+                        return self.reply({}, 404)
+                    if not changed:
+                        return self.reply({}, 409)
+                    version = db.execute("SELECT revision FROM profile WHERE project=?", (project,)).fetchone()[0]
+                    db.commit()
+                    return self.reply({"revision": version})
+                elif d["action"]=="renameRun":
                     rename(db,project,d)
                 elif d["action"] == "remove":
                     remove_project(db,project)

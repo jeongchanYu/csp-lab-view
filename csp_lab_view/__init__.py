@@ -203,10 +203,12 @@ class Run:
         with self._lock:
             if self._stop.is_set():
                 return
+            if status not in ("finished", "failed", "stopped"):
+                raise ValueError("Use finish(), finish('failed') or finish('stopped'). The run is still open.")
+            result = self._send(status=status) if self.started else None
             self._stop.set()
             _active.discard(self)
-            if self.started:
-                return self._send(status=status)
+            return result
 
     def __enter__(self):
         return self

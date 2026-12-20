@@ -87,6 +87,16 @@ body:has(.boardMax){overflow:hidden}
 #viewer pre{display:flex;gap:14px;align-items:flex-start}
 #viewer code,.numbers{font:inherit;white-space:pre;flex:none}
 .numbers{user-select:none;pointer-events:none;color:#94a2ba;text-align:right;padding-right:12px;border-right:1px solid #384250;position:sticky;left:0;background:#181d2a}
+
+.custom{margin:14px 0;width:100%}.custom i,#preview{display:block;width:23px;height:23px;border:1px solid var(--line);border-radius:6px}
+#shade{height:168px;position:relative;background-image:linear-gradient(transparent,#000),linear-gradient(90deg,#fff,transparent);border-radius:8px;touch-action:none;cursor:crosshair}
+#shade i{position:absolute;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid white;box-shadow:0 0 0 1px #444;border-radius:50%}
+#hue{width:100%;margin:18px 0;appearance:none;background:linear-gradient(90deg,red,#ff0,#0f0,cyan,blue,#f0f,red);border-radius:10px;height:14px}
+#customColor .row{margin-top:12px}#rgb input{width:100%;padding:0 6px}#rgb label{flex:1;min-width:0}
+
+#metricView{margin-top:12px}#metricView label{min-width:0}#metricName{max-width:min(300px,50vw)}#findEpoch{width:103px}
+.metricScroll{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:9px}
+.metricScroll td{padding:5px 10px}.metricScroll input{width:100%;min-width:110px;height:31px!important}.metricScroll button{height:30px}#editResult{color:var(--a)}
 </style>
 <section id="login" hidden><svg class="art" viewBox="0 0 1400 500" preserveAspectRatio="none"><g fill="none" stroke="#97243d" opacity=".22" id="waves"></g></svg><form id="auth"><div class="brand"></div><h1>워크스페이스 로그인</h1><p>서버 비밀번호를 입력하세요. (8자 이상)</p><input type="password" id="pw" minlength="8" placeholder="서버 비밀번호" aria-label="서버 비밀번호" autocomplete="current-password" required><label><input type="checkbox" id="remember">이 브라우저에서 로그인 유지</label><button class="main">로그인</button><div id="err"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></form></section>
 <div id="app" hidden><header><div class="brand"></div><div class="sep"></div><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button></header>
@@ -95,7 +105,7 @@ body:has(.boardMax){overflow:hidden}
 <main id="chartPanel"><div class="tools chartBar"><h1>학습 차트</h1><button id="help" title="차트 조작 방법">?</button><span class="badge" id="demo">샘플</span>
 <label><select id="axis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="smoothing" min="0" max="99" value="0"><output id="smoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="sync" checked>확대 동기화</label><div class="grow"></div><button id="newWidget"><i data-i="plus"></i>위젯 추가</button><button id="reset"><i data-i="reset"></i>초기화</button><button id="boardFull" title="학습 차트 전체 화면"><i data-i="expand"></i></button></div>
 <div class="boardWrap"><div class="board" id="mainBoard"></div></div><div id="empty" hidden><h2>표시할 학습 지표가 없습니다</h2><p>실행을 선택하거나 학습 서버에서 지표를 보내세요.</p><button id="showGuide" onclick="$('connect').click()">Python 연결 방법</button></div></main></div></div>
-<div id="miniMenu" popover="auto"></div><dialog id="modal"><div id="body"></div></dialog><dialog id="editor"></dialog><dialog id="colorDialog"></dialog>
+<div id="miniMenu" popover="auto"></div><dialog id="modal"><div id="body"></div></dialog><dialog id="editor"></dialog><dialog id="colorDialog"></dialog><dialog id="customColor"><form><h2>사용자 정의 색상</h2><div id="shade"><i></i></div><input type="range" min="0" max="360" aria-label="색조" id="hue"><div class="row"><span id="preview"></span><label>HEX <input id="hex" required maxlength="7" pattern="#?[0-9a-fA-F]{6}"></label></div><div class="row" id="rgb"></div><div class="row"><div class="grow"></div><button type="button" id="cancelCustom">취소</button><button class="main">확인</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const paths={code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',folder:'M3 6Q3 4 5 4H10L13 7H20Q22 7 22 9V18Q22 20 20 20H5Q3 20 3 18Z',plus:'M5 12H19M12 5V19',exit:'M10 4H4V20H10M9 12H22L17 7M22 12L17 17',search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10M16 16L22 22',sort:'M4 5H16M4 10H13M4 15H10M18 9V21L14 17M18 21L22 17',reset:'M4 10A8 8 0 1 1 5 17M4 4V10H10',expand:'M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15',download:'M4 16V21H20V16M12 3V16L7 11M12 16L17 11',close:'M5 5L19 19M5 19L19 5',one:'M3 4H21V20H3Z',two:'M3 4H10V20H3ZM14 4H21V20H14Z',three:'M3 4H7V20H3ZM10 4H14V20H10ZM17 4H21V20H17Z'};
@@ -109,6 +119,7 @@ let colorIndex=0;let project='',projects=[],runs=new Map(),charts=new Map(),curs
 async function api(path,data){
  const res=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
  if(res.status===401){$('login').hidden=false;$('app').hidden=true;$('modal').close();throw Error('비밀번호를 확인하세요.')}
+ if(data?.action==='editMetric'&&[404,409].includes(res.status))throw Error('다른 곳에서 값이 변경되었거나 삭제됐습니다. 새로고침 후 다시 확인하세요.');
  if(!res.ok)throw Error(res.status===409?'이미 사용 중인 이름입니다.':res.status===429?'잠시 후 다시 시도하세요.':'요청 실패 ('+res.status+')');
  return res.json()
 }
@@ -122,21 +133,33 @@ $('connect').onclick=()=>{
  'for epoch in range(20):','    run.log(epoch, {"train/loss": 1 / (epoch + 1),','                    "test/loss": 1.2 / (epoch + 1) + 0.03})','    time.sleep(1)','run.finish()'].join('\n');
  function code(s){return snippet(s,s.startsWith('$')?'ps1':s.startsWith('export')||s.startsWith('python ')?'sh':'py')}
  modal('학습 서버 연결 · 사용 설명서','<div id="guide"><p><b>'+esc(project)+'</b> 프로젝트에 학습 지표를 보내는 방법입니다. 웹 로그인과 같은 비밀번호를 사용합니다.</p>'+
- '<h3>1. 설치와 실행</h3><p>웹 서버와 학습 PC에서 Python 3.10 이상을 사용하세요. 아래 명령으로 GitHub에서 같은 버전을 설치합니다.</p>'+code('python -m pip install --upgrade https://github.com/jeongchanYu/csp-lab-view/releases/download/v0.7.0/csp_lab_view-0.7.0-py3-none-any.whl')+
+ '<h3>1. 설치와 실행</h3><p>웹 서버와 학습 PC에서 Python 3.10 이상을 사용하세요. 아래 명령으로 GitHub에서 같은 버전을 설치합니다.</p>'+code('python -m pip install --upgrade https://github.com/jeongchanYu/csp-lab-view/releases/download/v0.8.0/csp_lab_view-0.8.0-py3-none-any.whl')+
  '<p>웹 서버에서만 아래 명령을 실행합니다. 이미 접속한 이 서버가 동작 중이라면 다시 실행할 필요가 없습니다. 처음에는 8자 이상의 비밀번호를 등록합니다.</p>'+code('python -m csp_lab_view --start --port '+(location.port||80)+' --data ./csp-lab-view-data')+
  '<h3>2. 학습 PC에서 주소와 비밀번호 설정</h3><p>현재 접속 주소는 '+esc(url)+' 입니다. 다른 PC에서는 127.0.0.1 또는 localhost 대신 서버의 실제 IP를 사용하세요. password 부분에 웹 로그인 비밀번호를 입력하세요. 터미널 기록에 남을 수 있습니다. HTTP는 암호화되지 않으므로 내부망이나 VPN에서 사용하세요.</p>'+
  '<b>Windows PowerShell</b>'+code('$env:CSP_LAB_VIEW_URL = "'+url+'"\n$env:CSP_LAB_VIEW_PASSWORD = "password"')+
  '<b>Linux · macOS (Bash)</b>'+code('export CSP_LAB_VIEW_URL="'+url+'"\nexport CSP_LAB_VIEW_PASSWORD="password"')+
  '<p>같은 runs.db로 재시작하면 비밀번호는 유지됩니다. 위 명령은 현재 터미널에만 적용되므로 계속 쓰려면 OS나 학습 서비스의 환경 변수에 저장하세요. 비밀번호는 업로드할 코드에 쓰지 마세요.</p>'+
- '<h3>3. 연결 시험</h3><p>아래 코드를 train.py로 저장한 뒤 같은 터미널에서 python train.py를 실행하세요. 약 20초 동안 두 곡선을 전송합니다. 같은 사용자와 PC에서 baseline이라는 이름을 이미 사용했다면 다른 이름으로 바꾸세요.</p>'+code(sample)+
- '<p><b>project / name</b>　프로젝트명과 런 이름입니다. 이름을 바꾼 뒤 새 프로세스로 이어서 학습할 때는 변경한 이름을 사용하세요.<br><b>user / params</b>　사용자와 학습 설정입니다. user 생략 시 CSP_LAB_VIEW_USER 또는 OS 계정을 사용하며 PC 이름은 자동으로 기록합니다.<br><b>url / password</b>　None이면 위 환경 변수를 사용합니다.<br><b>timeout</b>　통신 응답 대기 시간으로 기본 30초입니다. 학습 시간에는 제한이 없습니다.<br><b>upload_code</b>　첨부 전송을 켭니다. <b>entry_file</b>은 기준 파일, <b>code_files</b>는 추가 파일 목록, <b>code_dirs</b>는 추가 폴더 목록입니다.<br><b>auto_start</b>　True면 생성 즉시 등록하고 False면 첫 log까지 등록을 미룹니다.</p>'+
+ '<h3>3. 연결 시험과 파일 첨부</h3><p><b>준비</b>　학습 PC에서 위 환경 변수를 설정한 터미널을 사용하세요. 먼저 브라우저로 같은 주소를 열어 로그인 화면이 나오는지 확인합니다. 기본 포트가 8765라면 주소 끝에 :8765를 붙이세요. PyCharm에서는 실행 구성에 환경 변수를 등록하거나 설정 후 터미널에서 실행하세요.</p>'+
+ '<p><b>시험 코드</b>　아래 내용을 train.py로 저장하세요. 실제 모델이나 GPU 없이도 실행할 수 있습니다. 선택한 프로젝트에 baseline이라는 런을 만듭니다. 같은 사용자와 PC에서 이 이름을 사용 중이면 다른 이름으로 바꾸세요.</p>'+code(sample)+code('python train.py')+
+ '<p><b>결과 확인</b>　0부터 19까지 매초 한 번씩 두 지표를 보냅니다. 실행 목록에서 baseline을 찾고 눈 아이콘을 켜세요. 약 20초 후 완료 표시가 나오면 연결에 성공한 것입니다. 런을 눌러 그래프 비교에서 두 곡선을 확인하세요.</p><h4>Run 옵션</h4>'+
+ '<p><b>project / name</b>　프로젝트명과 런 이름입니다. 없는 프로젝트는 자동으로 만듭니다. 동일한 프로젝트·런 이름·사용자·PC 조합은 같은 기록을 사용합니다. 이름을 바꾼 뒤 새 프로세스로 이어서 학습할 때는 변경한 이름을 사용하세요.<br><b>user / params</b>　사용자와 학습 설정입니다. params에는 학습률이나 배치 크기 같은 고정값을 문자열, 숫자 또는 불리언으로 기록하세요. user 생략 시 CSP_LAB_VIEW_USER 또는 OS 계정을 사용하며 PC 이름은 자동으로 기록합니다.<br><b>url / password</b>　None이면 위 환경 변수를 사용합니다.<br><b>timeout</b>　통신 응답 대기 시간으로 기본 30초입니다. 학습 시간에는 제한이 없습니다.<br><b>upload_code</b>　첨부 전송을 켭니다. <b>entry_file</b>은 기준 파일, <b>code_files</b>는 추가 파일 목록, <b>code_dirs</b>는 추가 폴더 목록입니다.<br><b>auto_start</b>　True면 생성 즉시 등록하고 False면 첫 log 또는 start() 호출까지 등록을 미룹니다.</p>'+
+ '<h4>소스와 파일을 함께 저장하려면</h4><p>기본값은 첨부하지 않는 설정입니다. 시험 코드의 Run 생성 부분을 아래 예시로 교체하세요. config.yaml과 models 폴더가 없다면 해당 옵션을 삭제하세요. 공유할 폴더에 비밀번호나 개인정보가 없는지 확인하세요.</p>'+
+ code('run = Run(\n    project='+projectName+',\n    name="baseline-code",\n    user="minsu",\n    params={"lr": 0.001, "batch": 32},\n    upload_code=True,\n    entry_file=__file__,\n    code_files=["config.yaml"],\n    code_dirs=["models"],\n    timeout=30,\n)')+
+ '<p>entry_file=__file__은 실행 파일과 같은 폴더의 모든 .py 파일을 포함합니다. 노트북에서는 실제 기준 파일 경로를 쓰거나 False로 지정해 추가 자료만 보냅니다. code_files는 개별 파일, code_dirs는 하위 폴더까지 포함합니다. 상대 경로의 기준은 현재 작업 폴더입니다.</p>'+
+ '<p>등록할 때 한 번만 전송하며 원본 합계 12 MiB, 최대 2,048개까지 지원합니다. 같은 런을 새로 시작하면 이전 첨부 목록이 교체됩니다. 첨부를 끄고 재시작하면 이전 첨부도 비워집니다. 업로드 결과는 런의 코드 파일 탭에서 확인하세요.</p>'+
  '<h3>4. 기존 학습에 적용</h3><p>훈련 루프 전에 Run을 한 번 만들고 log를 호출할 때마다 즉시 전송하고 응답을 기다립니다. 지표는 유한한 숫자, epoch는 0 이상의 정수입니다. user를 생략하면 CSP_LAB_VIEW_USER 또는 OS 계정을 사용합니다. 서버 이름은 자동으로 수집됩니다.</p>'+code('run.log(epoch, {"train/loss": float(train_loss),\n                "test/loss": float(test_loss)})')+
  '<p>같은 프로젝트·런·사용자·PC에서 같은 epoch로 다시 보내면 포함된 지표만 갱신합니다. 다른 epoch는 그대로 남습니다. 아래 두 호출은 위 한 호출과 저장 결과가 같고 요청은 두 번 보냅니다.</p>'+code('run.log(epoch, {"train/loss": float(train_loss)})\nrun.log(epoch, {"test/loss": float(test_loss)})')+
- '<h3>5. 종료와 오류</h3><p>정상 종료 시 run.finish()를 호출합니다. 직접 잡은 예외는 run.finish("failed")로 기록하세요. 메인 스레드의 처리되지 않은 예외는 실패로 보고합니다. 정상 완료를 알리지 않고 종료하면 중단으로 표시됩니다. 신호가 없을 때는 20초마다 생존 신호를 보내고, 75초 넘게 수신이 없으면 강제 종료나 연결 단절로 보고 중단 처리합니다. 네트워크가 돌아오면 다음 신호로 복귀합니다.</p>'+
- '<h3>6. 소스와 파일 보관</h3><p>기본은 꺼짐입니다. 필요한 파일만 포함되는지 먼저 확인하세요. 첫 등록 때 같은 폴더의 모든 .py 파일과 지정한 자료가 공유됩니다. 추가 파일과 폴더 옵션은 경로가 있을 때만 넣으세요.</p>'+
- code('run = Run('+projectName+', "experiment-02",\n          upload_code=True, entry_file=__file__,\n          code_files=["config.yaml"],\n          code_dirs=["models"], timeout=30)')+
- '<p>추가 폴더는 하위 폴더까지 포함합니다. entry_file=False로 지정하면 추가 자료만 보냅니다. 합계 12 MiB, 2,048개까지 지원합니다. 같은 Run을 새로 시작하면 이전 첨부가 교체됩니다. 노트북에서는 __file__ 대신 실제 경로 또는 False를 쓰세요.</p>'+
- '<h3>7. 결과 확인과 문제 해결</h3><p>Run 이름을 누른 뒤 그래프 비교에서 위젯 추가를 눌러 지표를 선택하세요. 휠을 올리면 확대하고 내리면 축소합니다. 기본은 X축, Ctrl + 휠은 Y축입니다. Shift + 휠로 좌우 이동하고 Ctrl + 드래그로 양축을 이동합니다. 코드 파일에서 파일을 선택해 복사하거나 다운로드할 수 있습니다. 선택한 프로젝트와 Run은 주소창 링크로 공유합니다. 새 브라우저에서는 로그인이 필요합니다.</p>'+
+ '<h3>5. 종료와 오류</h3><p>정상 완료 시 마지막 log 다음에 호출하세요. 기본 상태는 finished입니다.</p>'+code('run.finish()')+
+ '<p>오류를 직접 처리했다면 실패로 기록합니다.</p>'+code('run.finish("failed")')+
+ '<p>사용자가 학습을 중단했다면 중단으로 기록합니다.</p>'+code('run.finish("stopped")')+
+ '<p>위 세 가지 중 상황에 맞는 한 가지만 사용합니다. 잘못된 상태값으로 ValueError가 발생하거나 전송이 실패했다면 같은 객체로 올바른 종료 호출을 다시 시도하세요. 성공한 뒤에는 추가 호출이 무시됩니다.</p>'+
+ '<p>아래 예시는 사용자가 중단하거나 오류가 발생한 경우에도 상태를 기록하고 원래 예외를 다시 전달합니다. train_one_epoch는 실제 학습 함수로 바꾸세요.</p>'+
+ code('try:\n    for epoch in range(100):\n        loss = train_one_epoch(epoch)\n        run.log(epoch, {"train/loss": float(loss)})\nexcept KeyboardInterrupt:\n    run.finish("stopped")\n    raise\nexcept Exception:\n    run.finish("failed")\n    raise\nelse:\n    run.finish()')+
+ '<p>메인 스레드에서 처리되지 않은 예외는 실패로 보고합니다. 명시적으로 완료하지 않고 종료하면 중단으로 표시합니다. 지표 전송이 없을 때 20초마다 생존 신호를 보내고, 75초 넘게 신호가 없으면 중단으로 표시합니다. 연결이 복구되면 다음 신호로 상태가 갱신됩니다.</p>'+
+
+
+
+ '<h3>6. 결과 확인과 문제 해결</h3><p>Run 이름을 누른 뒤 그래프 비교에서 위젯 추가를 눌러 지표를 선택하세요. 휠을 올리면 확대하고 내리면 축소합니다. 기본은 X축, Ctrl + 휠은 Y축입니다. Shift + 휠로 좌우 이동하고 Ctrl + 드래그로 양축을 이동합니다. 코드 파일에서 파일을 선택해 복사하거나 다운로드할 수 있습니다. 선택한 프로젝트와 Run은 주소창 링크로 공유합니다. 새 브라우저에서는 로그인이 필요합니다.</p>'+
  '<p><b>연결 거부 또는 시간 초과</b>　주소와 포트, 서버 실행 여부, VPN과 방화벽을 확인하고 필요하면 timeout을 늘리세요. 지표는 동기 전송되며 자동 재전송되지 않습니다.</p><p><b>401</b>　CSP_LAB_VIEW_PASSWORD에 웹 비밀번호를 등록했는지 확인하세요.<br><b>409</b>　다른 프로세스가 같은 Run을 인계했거나 삭제된 Run입니다.<br><b>400</b>　지표 형식, 이름과 파일 크기를 확인하세요.</p></div>')
 }
 
@@ -225,7 +248,8 @@ $('project').onclick=()=>showMenu($('project'),catalog.map(p=>'<a href="'+esc(ro
 window.addEventListener('hashchange',restore);
 function projectForm(i){
  let p=catalog[i],idx=p?.icon||0;
- modal(p?'프로젝트 수정':'새 프로젝트','<form id="pf"><input id="pn" placeholder="프로젝트 이름" required maxlength="160" value="'+esc(p?.name||'')+'" ><p>아이콘</p><div class="pick" id="icons"></div><p>색상</p><div class="pick"><input type="color" id="pc" value="'+(p?.color||'#8b2131')+'">'+palette.map(c=>'<button type="button" style="background:'+c+';width:25px;height:25px;border-radius:50%" onclick="$(\'pc\').value=\''+c+'\'"></button>').join('')+'</div><button class="main">저장</button></form>');
+ modal(p?'프로젝트 수정':'새 프로젝트','<form id="pf"><input id="pn" placeholder="프로젝트 이름" required maxlength="160" value="'+esc(p?.name||'')+'" ><p>아이콘</p><div class="pick" id="icons"></div><p>색상</p><div id="projectPalette"></div><input type="hidden" id="pc"><button class="main">저장</button></form>');
+ paletteUI(p?.color||'#8b2131',c=>$('pc').value=c,$('projectPalette'));
  function paint(){$('icons').innerHTML=symbols.map((s,j)=>'<button type="button" class="'+(idx===j?'on':'')+'">'+icon(s)+'</button>').join('');[...$('icons').children].forEach((b,j)=>b.onclick=()=>{idx=j;paint()})}
  paint();$('pf').onsubmit=async e=>{e.preventDefault();let n=$('pn').value.trim();if(!n||(n!==p?.name&&projects.includes(n)))return alert('다른 이름을 입력하세요.');await api(p?'manage':'project',{project:p?.name||n,newName:n,action:'edit',icon:idx,color:$('pc').value});if(p){marked.delete(p.name);if(p.name!==n)moveLocal(p.name,n)}$('modal').close();$('find').value='';await refresh();showCatalog()}
 }
@@ -270,7 +294,7 @@ async function poll(){
  try{await refresh();$('login').hidden=true;$('app').hidden=false;$('live').className='live';$('live').textContent='실시간 연결';
  if(firstVisit){firstVisit=false;await restore();restorePanel()}
  if(project&&!projects.includes(project))$('back').click();
- if(project&&!resizing&&projects.includes(project)){if(revision!==catalog.find(x=>x.name===project)?.revision)await choose(project);else{let v=version;await readPrefs(v);await pull(v)}}await checkNotices();
+ if(project&&!resizing&&projects.includes(project)){if(revision!==catalog.find(x=>x.name===project)?.revision){if(!$('editor').open&&!$('modal').open)await choose(project)}else{let v=version;await readPrefs(v);await pull(v)}}await checkNotices();
  }catch(e){offline();if(!version&&$('login').hidden){$('login').hidden=false;$('err').textContent='서버 연결을 확인하세요.'}}
  if($('login').hidden)setTimeout(poll,2500)
 }
@@ -308,10 +332,17 @@ function list(){
  let pageRows=visible.slice(start,start+limit),pageSet=new Set(pageRows);for(let r of runs.values())if(!pageSet.has(r))r.checked=false;
  let n=pageRows.filter(r=>r.checked).length;$('chosen').textContent=n+' / '+pageRows.length;$('count').textContent=runs.size;
  $('chips').innerHTML=[...filters].map(([k,[o,b]],j)=>'<button class="tiny" onclick="dropFilter('+j+')">'+esc(label(k)+' '+o+' '+b)+' ×</button>').join('');
- $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
+ $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td data-column="'+esc(k)+'" class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
 th.ondragstart=e=>{from=i;e.dataTransfer.setData('text/plain',keys[i]);resizing=true};th.ondragend=()=>resizing=false;
  th.ondragover=e=>e.preventDefault();th.ondrop=e=>{e.preventDefault();resizing=false;if(from==null)return;keys.splice(i,0,keys.splice(from,1)[0]);orderKeys=keys;localStorage.keys6=JSON.stringify(keys);list()}
  }); $('all').checked=n>0&&n===pageRows.length;$('all').indeterminate=n>0&&n<pageRows.length;$('all').onchange=e=>{pageRows.forEach(r=>r.checked=e.target.checked);list()};setWidths(keys)
+ $('runs').oncontextmenu=e=>{
+ let cell=e.target.closest('td[data-column]');if(!cell)return;
+ let r=pageRows[cell.parentElement.sectionRowIndex],k=cell.dataset.column;
+ if(!r||k==='created')return;e.preventDefault();
+ if(k==='step'){location.hash=routeURL(project,r.id)+'&tab=data';return}
+ editRun(r,k)
+ }
 }
 function sortBy(i){direction=sortKey===fields[i]?-direction:1;sortKey=fields[i];list()}
 function filterBy(i){
@@ -330,11 +361,37 @@ function hideMenu(){if(menu.matches(':popover-open'))menu.hidePopover()}
 window.addEventListener('scroll',hideMenu);window.addEventListener('resize',hideMenu);
 function paletteUI(current,onChange,container){
  let rainbow=['#e53935','#ff7400','#ffbd00','#a7cb28','#00a65a','#00bfa5','#00a3ef','#345be2','#7d44db','#d63eae'];
- container.innerHTML=[palette,rainbow].map(colors=>'<div class="swatches">'+colors.map(c=>'<button type="button" title="'+c+'" style="background:'+c+'"></button>').join('')+'</div>').join('')+'<label>사용자 정의<input type="color" class="swatch"><small></small></label>';
- let input=container.querySelector('input');
- function set(color){input.value=color;input.nextElementSibling.textContent=color;for(let b of container.querySelectorAll('button'))b.classList.toggle('selected',b.title===color);onChange(color)}
- for(let b of container.querySelectorAll('button'))b.onclick=()=>set(b.title);
- input.oninput=()=>set(input.value);set(current)
+ container.innerHTML=[palette,rainbow].map(colors=>'<div class="swatches">'+colors.map(c=>'<button type="button" title="'+c+'" style="background:'+c+'"></button>').join('')+'</div>').join('')+'<button type="button" class="custom"><i></i>사용자 정의 <small></small></button>';
+ let input=container.querySelector('.custom');
+ function set(color){input.value=color;input.firstChild.style.background=color;input.lastElementChild.textContent=color;for(let b of container.querySelectorAll('.swatches button'))b.classList.toggle('selected',b.title===color);onChange(color)}
+ for(let b of container.querySelectorAll('.swatches button'))b.onclick=()=>set(b.title);
+ input.onclick=()=>customPicker(input.value,set);set(current)
+}
+function customPicker(initial,apply){
+ let d=$('customColor'),box=$('shade'),hue=$('hue'),hex=$('hex'),sat=0,val=0,color;
+ $('rgb').innerHTML=['R','G','B'].map(k=>'<label>'+k+'<input required type="number" min="0" max="255"></label>').join('');
+ let rgb=[...$('rgb').querySelectorAll('input')];
+ function paint(values,source){
+ color='#'+values.map(n=>n.toString(16).padStart(2,'0')).join('');
+ if(source!=='rgb')rgb.forEach((el,i)=>el.value=values[i]);
+ if(source!=='hex')hex.value=color;
+ box.style.backgroundColor='hsl('+hue.value+' 100% 50%)';box.firstChild.style.left=sat*100+'%';box.firstChild.style.top=(1-val)*100+'%';$('preview').style.background=color
+ }
+ function fromRGB(values,source){
+ let [r,g,b]=values.map(n=>n/255);val=Math.max(r,g,b);let delta=val-Math.min(r,g,b);
+ sat=val?delta/val:0;if(delta)hue.value=Math.round(((val===r?(g-b)/delta:val===g?2+(b-r)/delta:4+(r-g)/delta)+6)%6*60);
+ paint(values,source)
+ }
+ function fromHSV(){
+ let h=hue.value/60;paint([5,3,1].map(n=>{let k=(n+h)%6;return Math.round(255*val*(1-sat*Math.max(0,Math.min(k,4-k,1))))}))
+ }
+ function pick(e){let b=box.getBoundingClientRect();sat=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));val=1-Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));fromHSV()}
+ box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);pick(e)};box.onpointermove=e=>{if(box.hasPointerCapture(e.pointerId))pick(e)};
+ hue.oninput=fromHSV;
+ for(let el of rgb)el.oninput=()=>{if(rgb.every(i=>i.validity.valid))fromRGB(rgb.map(i=>+i.value),'rgb')};
+ hex.oninput=()=>{if(hex.validity.valid)fromRGB(hex.value.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)),'hex')};
+ hue.value=0;hex.value=initial;hex.oninput();
+ $('cancelCustom').onclick=()=>d.close();d.querySelector('form').onsubmit=e=>{e.preventDefault();apply(color);d.close()};d.showModal()
 }
 function paintRun(i){let r=visible[i],choice=r.color;modal('그래프 색상','<p>'+esc([r.name,r.user,r.host].join(' · '))+'</p><div id="colorOptions"></div><button class="main" id="applyColor">확인</button>');paletteUI(choice,c=>choice=c,$('colorOptions'));$('applyColor').onclick=()=>{r.color=choice;savePref('color',r.id,r.color,r);$('modal').close();render()}}
 
@@ -365,22 +422,21 @@ async function copyText(text,button){
  button.textContent=done?'복사 완료':'직접 복사';if(!done&&button.nextElementSibling){let range=document.createRange();range.selectNodeContents(button.nextElementSibling.lastElementChild||button.nextElementSibling);let s=getSelection();s.removeAllRanges();s.addRange(range)}
  setTimeout(()=>button.textContent=button.id==='copyLink'?'링크 복사':'전체 복사',1700)
 }
-function details(r){
- activeDetail=r.id;let metrics=new Map();
- for(let p of r.points)for(let [k,n] of Object.entries(p.metrics)){
- let v=metrics.get(k)||{lo:n,hi:n};v.lo=Math.min(v.lo,n);v.hi=Math.max(v.hi,n);v.last=n;metrics.set(k,v)}
- let stats=[...metrics].map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+fmt(v.last)+'</td><td>'+fmt(v.lo)+'</td><td>'+fmt(v.hi)+'</td></tr>').join('');
- let facts=fields.filter(k=>val(r,k)!=='-').map(k=>[label(k),val(r,k)]);
- if(project&&r.points.length)facts.push(['첫 기록',new Date(r.points[0].time).toLocaleString('ko-KR')],['최근 수신',new Date(r.time).toLocaleString('ko-KR')]);
- modal(esc(r.name)+' <button class="icon" id="rename" title="런 정보 수정">'+icon('edit')+'</button>','<div id="detail"><div class="row">'+['info','plot','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo"><dl>'+facts.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody>'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="tools chartBar"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
- $('maximize').onclick=()=>toggleFull($('modal'),'maximized',$('maximize'),'전체 화면');
- $('rename').onclick=()=>{
- editor('런 정보 수정','<form id="renameForm">'+[['newName','런 이름',r.name],['newUser','사용자',r.user],['newHost','서버',r.host]].map(([id,k,v])=>'<label>'+k+'<input class="grow" id="'+id+'" required maxlength="160" value="'+esc(v)+'"></label>').join('')+'<div class="row"><b class="grow">파라미터</b><button type="button" id="addParam">＋ 추가</button></div><div id="paramRows"></div><p>현재 런 기록에 적용됩니다. 실제 학습 설정은 변경되지 않습니다.</p><button class="main">저장</button></form>');
+function editRun(r,focus='name'){
+ editor('런 정보 수정','<form id="renameForm">'+[['newName','런 이름',r.name],['newUser','사용자',r.user],['newHost','서버',r.host]].map(([id,k,v])=>'<label>'+k+'<input class="grow" id="'+id+'" required maxlength="160" value="'+esc(v)+'"></label>').join('')+'<label>상태<select id="runStatus" class="grow"><option value="running">실행 중</option><option value="finished">완료</option><option value="failed">실패</option><option value="stopped">중단</option></select></label><div class="row"><b class="grow">파라미터</b><button type="button" id="addParam">＋ 추가</button></div><div id="paramRows"></div><p>현재 런 기록에 적용됩니다. 실제 학습을 시작하거나 종료하지 않습니다. 다음 학습 신호가 오면 상태가 다시 갱신됩니다. 실행 중으로 설정해도 75초간 신호가 없으면 중단으로 표시됩니다.</p><button class="main">저장</button></form>');
  function paramRow(k='',v=''){
  let row=document.createElement('div');row.className='row paramRow';row.innerHTML='<input required maxlength="160" placeholder="이름" aria-label="파라미터 이름"><select aria-label="값 형식"><option value="string">문자</option><option value="number">숫자</option><option value="boolean">불리언</option></select><input placeholder="값" aria-label="파라미터 값"><button type="button" class="icon" title="파라미터 제거">'+icon('close')+'</button>';
  let [key,type,value,remove]=row.children;key.value=k;type.value=typeof v;value.value=String(v);remove.onclick=()=>row.remove();$('paramRows').append(row)
  }
  for(let entry of Object.entries(r.params))paramRow(...entry);$('addParam').onclick=()=>paramRow();
+ let initialStatus=$('runStatus').value=state(r)==='중단'?'stopped':r.status;
+ let target=$(({name:'newName',host:'newHost',user:'newUser',state:'runStatus'})[focus]);
+ if(focus.startsWith('p:')){
+ let row=[...$('paramRows').children].find(row=>row.firstChild.value===focus.slice(2));
+ if(!row){paramRow(focus.slice(2));row=$('paramRows').lastElementChild}
+ target=row.children[2]
+ }
+ target?.focus();target?.select?.();
  $('renameForm').onsubmit=async e=>{
  e.preventDefault();let [n,u,h]=['newName','newUser','newHost'].map(id=>$(id).value.trim());if(!n||!u||!h)return alert('런 이름, 사용자, 서버를 입력하세요.');
  let params=Object.create(null);
@@ -391,19 +447,90 @@ function details(r){
  if(t==='boolean'&&!/^(true|false)$/i.test(v))return alert(k+'에 true 또는 false를 입력하세요.');
  params[k]=t==='string'?v:t==='number'?+v:v.toLowerCase()==='true'
  }
- await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,params});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}history.replaceState(null,'',routeURL(project,id));location.reload()
+ await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){history.replaceState(null,'',routeURL(project,id));location.reload();return}
+ $('editor').close();let search=$('query').value,filtersNow=new Map(filters),sort=sortKey,pg=pageIndex;await refresh();await choose(project);$('query').value=search;filters=filtersNow;sortKey=sort;pageIndex=pg;render()
  }
  };
+function statsRows(r){
+  let metrics=new Map();
+ for(let p of r.points)for(let [k,n] of Object.entries(p.metrics)){
+ let v=metrics.get(k)||{lo:n,hi:n};v.lo=Math.min(v.lo,n);v.hi=Math.max(v.hi,n);v.last=n;metrics.set(k,v)}
+ return [...metrics].map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+fmt(v.last)+'</td><td>'+fmt(v.lo)+'</td><td>'+fmt(v.hi)+'</td></tr>').join('');
+}
+function metricTable(r){
+ let area=$('metricView'),keys=new Set();
+ for(let p of r.points)for(let k of Object.keys(p.metrics))keys.add(k);
+ if(!keys.size){area.textContent='저장된 지표가 없습니다.';return}
+ let names=[...keys].sort(),page=0;
+ area.innerHTML='<div class="row"><label>지표<select id="metricName">'+names.map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label>Epoch<input id="findEpoch" type="number" min="0" step="1" placeholder="전체"></label><div class="grow"></div><button id="older">‹</button><span id="metricPage"></span><button id="newer">›</button></div><p>변경할 행의 값을 입력하고 저장하세요. 같은 지표와 Epoch를 학습 PC에서 다시 보내면 새 값이 적용됩니다.</p><div class="metricScroll"><table><thead><tr><th>Epoch</th><th>저장된 값</th><th>수정할 값</th><th>적용</th></tr></thead><tbody id="values"></tbody></table></div><p role="status" id="editResult"></p>';
+ function show(){
+ let k=$('metricName').value,epoch=$('findEpoch').value,all=r.points.filter(p=>Object.hasOwn(p.metrics,k)&&(!epoch||p.step===+epoch)),limit=25;
+ let pages=Math.max(1,Math.ceil(all.length/limit));page=Math.min(page,pages-1);
+ $('metricPage').textContent=(page+1)+' / '+pages;$('older').disabled=!page;$('newer').disabled=page===pages-1;
+ let rows=all.slice(page*limit,(page+1)*limit),body=$('values');
+ body.innerHTML=rows.map(p=>'<tr><td>'+p.step+'</td><td>'+p.metrics[k]+'</td><td><input aria-label="Epoch '+p.step+' 값" type="number" step="any" required value="'+p.metrics[k]+'"></td><td><button disabled>저장</button></td></tr>').join('')||'<tr><td colspan="4">해당 Epoch에 기록된 값이 없습니다.</td></tr>';
+ $('editResult').textContent='';body.parentElement.parentElement.scrollTop=0;
+ rows.forEach((p,i)=>{
+ let row=body.rows[i],input=row.querySelector('input'),b=row.querySelector('button'),previous=p.metrics[k];
+ input.oninput=()=>b.disabled=!input.validity.valid||input.valueAsNumber===previous;
+ input.onkeydown=e=>{if(e.key==='Enter')b.click()};
+ b.onclick=async()=>{
+ let value=input.valueAsNumber;if(!Number.isFinite(value))return;
+ b.disabled=input.disabled=true;let result=$('editResult'),v=version;
+ try{
+ let saved=await api('manage',{project,...identity(r),action:'editMetric',step:p.step,metric:k,previous,value});
+ if(v!==version)return;
+ if(saved.revision===revision+1)revision=saved.revision;
+ let current=r.points.find(q=>q.step===p.step);if(current&&current.metrics[k]===previous)current.metrics[k]=value;
+ previous=value;row.cells[1].textContent=value;result.textContent=k+' · Epoch '+p.step+' 저장 완료';
+ if(area.isConnected)$('summaryRows').innerHTML=statsRows(r);render()
+ }catch(e){result.textContent=e.message}
+ finally{input.disabled=false;input.oninput()}
+ }
+ })
+ }
+ $('metricName').onchange=$('findEpoch').oninput=()=>{page=0;show()};$('older').onclick=()=>{page--;show()};$('newer').onclick=()=>{page++;show()};show()
+}
+function details(r){
+ activeDetail=r.id;let stats=statsRows(r);
+
+
+
+ let facts=fields.filter(k=>val(r,k)!=='-').map(k=>[label(k),val(r,k)]);
+ if(project&&r.points.length)facts.push(['첫 기록',new Date(r.points[0].time).toLocaleString('ko-KR')],['최근 수신',new Date(r.time).toLocaleString('ko-KR')]);
+ modal(esc(r.name)+' <button class="icon" id="rename" title="런 정보 수정">'+icon('edit')+'</button>','<div id="detail"><div class="row">'+['info','plot','data','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','지표 편집','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo"><dl>'+facts.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody id="summaryRows">'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="tools chartBar"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="metricView" hidden></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
+ $('maximize').onclick=()=>toggleFull($('modal'),'maximized',$('maximize'),'전체 화면');
+ $('rename').onclick=()=>editRun(r);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
  $('copyLink').onclick=()=>copyText(location.href,$('copyLink'));
 
  let area=$('codeView'),loaded=false,params=new URLSearchParams(location.hash.split('?')[1]);
  function tab(mode){
- area.hidden=mode!=='code';$('runInfo').hidden=mode!=='info';$('runBoardArea').hidden=mode!=='plot';for(let id of ['code','info','plot'])$(id+'Tab').classList.toggle('main',mode===id);
+ area.hidden=mode!=='code';$('runInfo').hidden=mode!=='info';$('runBoardArea').hidden=mode!=='plot';for(let id of ['code','info','plot','data'])$(id+'Tab').classList.toggle('main',mode===id);
+ $('metricView').hidden=mode!=='data';if(mode==='data')metricTable(r);
  if(mode==='plot'){detailBoard??=new Board($('detailGrid'),r,'d');detailBoard.render()}
  if(mode==='code'&&!loaded){loaded=true;showFiles()}
  }
- for(let mode of ['code','info','plot'])$(mode+'Tab').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.replaceState(null,'',e.currentTarget.href);tab(mode)};
- tab(['plot','code'].includes(params.get('tab'))?params.get('tab'):'info');
+ for(let mode of ['code','info','plot','data'])$(mode+'Tab').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.replaceState(null,'',e.currentTarget.href);tab(mode)};
+ tab(['plot','data','code'].includes(params.get('tab'))?params.get('tab'):'info');
  async function showFiles(){
  let files=await api('code',{project,...identity(r)});if(!area.isConnected)return;
  let names=Object.keys(files).sort();if(!names.length){area.innerHTML='<p>첨부된 파일이 없습니다.</p>'+snippet('upload_code=True, entry_file=__file__','py');return}
@@ -652,7 +779,7 @@ function toggleFull(el,cls,button,label){
 }
 $('boardFull').onclick=()=>toggleFull($('chartPanel'),'boardMax',$('boardFull'),'학습 차트 전체 화면');
 document.onkeydown=e=>{
- if(e.key!=='Escape'||$('editor').open||$('colorDialog').open||menu.matches(':popover-open'))return;
+ if(e.key!=='Escape'||$('customColor').open||$('editor').open||$('colorDialog').open||menu.matches(':popover-open'))return;
  let root=$('modal').open?$('modal'):$('chartPanel'),b=root.querySelector('.full button:nth-last-child(2)')||root.querySelector('[aria-pressed="true"]');
  if(b){e.preventDefault();b.click()}
 };
