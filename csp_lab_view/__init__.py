@@ -1,5 +1,6 @@
 """Lightweight CSP Lab View training client."""
 import atexit
+from . import outbox
 from urllib.error import HTTPError
 import time
 import base64
@@ -114,6 +115,7 @@ def _watch(run):
             previous(kind, value, tb)
 
         sys.excepthook = report
+        atexit.register(outbox.shutdown)
         atexit.register(_close_open, "stopped")
         _installed = True
     _active.add(run)
@@ -141,28 +143,61 @@ def _encode_params(params):
     return result
 
 
+class Transport:
+    def __init__(self, url, password, timeout):
+        self.url = url.rstrip("/") + "/api/log"
+        dest = urlsplit(self.url)
+        if dest.scheme != "http" or not dest.hostname or dest.username is not None:
+            raise ValueError("Use http://IP:PORT")
+        if not password:
+            raise ValueError("Set CSP_LAB_VIEW_PASSWORD to the dashboard password")
+        self._open = build_opener(NoRedirect).open
+        self._password = password
+        self._session = None
+        self.timeout = timeout
+
+    def deliver(self, body):
+        for attempt in range(2):
+            if not self._session:
+                login = Request(self.url.removesuffix("/log")+"/training-session",
+                                json.dumps({"password":self._password}).encode(),
+                                {"Content-Type":"application/json"})
+                with self._open(login, timeout=self.timeout) as response:
+                    self._session = json.load(response)["token"]
+            req = Request(self.url, body,
+                          {"Authorization": "Bearer " + self._session, "Content-Type": "application/json"})
+            try:
+                with self._open(req, timeout=self.timeout) as response:
+                    result = json.load(response)["saved"]
+                    return result
+            except HTTPError as error:
+                if error.code != 401 or not self._password or attempt:
+                    raise
+                error.close()
+                self._session = None
+
+
 class Run:
     def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, timeout=30,
-                 upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True):
+                 upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True,
+                 async_upload=True):
         self.params = {} if params is None else params
         self._stop = threading.Event()
         self._worker = None
         self.user = user or os.getenv("CSP_LAB_VIEW_USER") or getpass.getuser()
         self.source = uuid.uuid4().hex
         self.started = False
-        self.url = (url or os.environ["CSP_LAB_VIEW_URL"]).rstrip("/") + "/api/log"
-        dest = urlsplit(self.url)
-        if dest.scheme != "http" or not dest.hostname:
-            raise ValueError("Use http://IP:PORT")
-        self._open = build_opener(NoRedirect).open
+        if type(async_upload) is not bool:
+            raise TypeError("async_upload must be True or False")
+        self.async_upload = async_upload
+        self._box = None
+        self._transport = Transport(url or os.environ["CSP_LAB_VIEW_URL"],
+                                    password or os.getenv("CSP_LAB_VIEW_PASSWORD"), timeout)
+        self.url = self._transport.url
         if type(upload_code) is not bool:
             raise TypeError("upload_code must be True or False")
         self.entry_file = _main_file() if entry_file is None else entry_file
         self.code_files = _snapshot(self.entry_file, code_files, code_dirs) if upload_code else {}
-        self._password = password or os.getenv("CSP_LAB_VIEW_PASSWORD")
-        self._session = None
-        if not self._password:
-            raise ValueError("Set CSP_LAB_VIEW_PASSWORD to the dashboard password")
         self.project = project
         self.name = name or uuid.uuid4().hex
         self.host = socket.gethostname()
@@ -192,26 +227,21 @@ class Run:
         if not self.started and self.code_files:
             payload["code_files"] = self.code_files
         body = json.dumps(payload, allow_nan=False, ensure_ascii=False).encode()
-        if len(body) > 20 * 1024 * 1024:
+        if len(body) + (128 if self.async_upload else 0) > 20 * 1024 * 1024:
             raise ValueError("Encoded request exceeds 20 MiB")
-        for attempt in range(2):
-            if not self._session:
-                login = Request(self.url.removesuffix("/log")+"/training-session",
-                                json.dumps({"password":self._password}).encode(),
-                                {"Content-Type":"application/json"})
-                with self._open(login, timeout=self.timeout) as response:
-                    self._session = json.load(response)["token"]
-            req = Request(self.url, body,
-                          {"Authorization": "Bearer " + self._session, "Content-Type": "application/json"})
-            try:
-                with self._open(req, timeout=self.timeout) as response:
-                    result = json.load(response)["saved"]
-                    self._last = time.monotonic()
-                    return result
-            except HTTPError as error:
-                if error.code != 401 or not self._password or attempt:
-                    raise
-                self._session = None
+        if not self.async_upload:
+            result = self._transport.deliver(body)
+        else:
+            if self._box is None:
+                self._box = outbox.shared(self._transport)
+            self._box.put(self.source, body)
+            result = 1
+        self._last = time.monotonic()
+        return result
+
+    def flush(self, timeout=30):
+        """Wait up to timeout seconds for this run. False means data is still local."""
+        return self._box is None or self._box.flush(timeout, self.source)
 
     def log(self, epoch, metrics):
         if int(epoch) != epoch or epoch < 0 or not metrics:

@@ -90,7 +90,7 @@ def exercise(url):
     params = {"lr": 0.01, "window": [512], "shape": (32, 64), "options": {"amp": True}}
 
     def run(user="A", host="gpu1", project="test"):
-        obj = Run(project, "same", user=user, params=params, auto_start=False, url=url)
+        obj = Run(project, "same", user=user, params=params, auto_start=False, url=url, async_upload=False)
         obj.host = host
         return obj
 
@@ -140,7 +140,7 @@ def exercise(url):
     assert not Run("test", "same", **opts).code_files
     assert list(Run("test", "same", url=url,auto_start=False,upload_code=True,entry_file=False,
                     code_files=config).code_files)==["files/1/config.yaml"]
-    with Run("test", "same", upload_code=True, **opts) as logged:
+    with Run("test", "same", upload_code=True, async_upload=False, **opts) as logged:
         logged.host = "gpu1"
         logged.log(8, {"loss": 4})
     assert request("code", ident)[0] == {
@@ -174,12 +174,12 @@ def exercise(url):
     denied(409,lambda:logged._send(step=9,metrics={"loss":0}))
     assert request("projects")[0]==["other"]
     # Exercise four real child interpreters, including one that bypasses atexit.
-    env = dict(os.environ,CSP_LAB_VIEW_URL=url)
+    env = dict(os.environ,CSP_LAB_VIEW_URL=url, CSP_LAB_VIEW_QUEUE_DIR=str(server.DB.parent / "queue"))
     for run_name, tail, status in [
         ("success","r.log(0, {'loss':1}); r.finish()", "finished"),
         ("exception","raise RuntimeError('test failure')", "failed"),
         ("unfinished","r.log(2, {'loss':1})","stopped"),
-        ("killed","os._exit(13)","running")
+        ("killed","assert r.flush();os._exit(13)","running")
     ]:
         src = f"import os;from csp_lab_view import Run;r=Run('processes','{run_name}');"+tail
         proc = subprocess.run([sys.executable,"-c",src],env=env,cwd=Path(__file__).parent,
@@ -192,13 +192,13 @@ def exercise(url):
     with patch("time.time",return_value=time.time()+76):
         assert request("events?project=processes&after=0")[0]["rows"][-1][1]["status"]=="stopped"
     assert {"failed","finished","stopped"} <= {n["status"] for n in request("notices")[0]}
-    client = Run("merge", "first", user="dev", url=url)
+    client = Run("merge", "first", user="dev", url=url, async_upload=False)
     assert client.timeout==30
     client.log(3, {"train/loss":1})
     client.log(3, {"test/loss":2})
     points = [e["metrics"] for _,e in request("events?project=merge&after=0")[0]["rows"] if e["metrics"]]
     assert points == [{"train/loss":1,"test/loss":2}]
-    client._session = "expired"  # the next request must fetch a fresh session
+    client._transport._session = "expired"  # the next request must fetch a fresh session
     ident = dict(project="merge",run="first",host=client.host,user="dev")
     board = dict(known=["loss"],items=[dict(id="w", title="제목", type="graph",metrics=["loss"],x=0,y=1,w=30,h=15)])
     board["items"][0]["config"] = dict(references=[

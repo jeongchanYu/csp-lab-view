@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.12.3-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.13.0-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -36,6 +36,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS settings(salt BLOB, verifier BLOB);
         CREATE TABLE IF NOT EXISTS param_edits(project TEXT,run TEXT,params TEXT,PRIMARY KEY(project,run));
         CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS deliveries(source TEXT PRIMARY KEY, seq INTEGER, started INTEGER, origin INTEGER);
         CREATE TABLE IF NOT EXISTS training_sessions(token TEXT PRIMARY KEY, expires INTEGER);
         CREATE TABLE IF NOT EXISTS latest(project TEXT,run TEXT,status TEXT,stamp INTEGER,PRIMARY KEY(project,run));
         CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,run TEXT,status TEXT,stamp INTEGER);
@@ -483,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.12.3",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.0",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -693,6 +694,27 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
                 rows = [(validate(e), name(e.get("source","manual")), e.get("start")) for e in batch]
             db.execute("BEGIN IMMEDIATE")
+            # Record the acknowledgement in the same transaction as the log entry.
+            delivery = d.get("delivery") if path == "/api/log" else None
+            if delivery is not None:
+                if not isinstance(delivery, dict) or len(rows) != 1 or "batch" in d:
+                    raise ValueError
+                e, source, start = rows[0]
+                seq, stamp, delay = (delivery[k] for k in ("seq", "stamp", "delay"))
+                if not re.fullmatch("[0-9a-f]{32}", source) or any(
+                        type(n) is not int or not 0 <= n < 2**63 for n in (seq, stamp, delay)):
+                    raise ValueError
+                if not seq or not stamp or delay > e["time"]:
+                    raise ValueError
+                prior = db.execute("SELECT seq,started,origin FROM deliveries WHERE source=?", (source,)).fetchone()
+                if prior and prior[0] >= seq:
+                    db.rollback()
+                    return self.reply({"saved": 1})
+                if prior:
+                    elapsed = max(0, (stamp - prior[1]) // 1_000_000)
+                    e["time"] = min(e["time"], prior[2] + elapsed)
+                else:
+                    e["time"] -= delay
             if len(rows)==1 and not rows[0][2] and rows[0][1]!="manual":
                 e,source,_=rows[0]
                 prior=db.execute("SELECT project,run FROM owners WHERE source=?",(source,)).fetchone()
@@ -709,6 +731,15 @@ class Handler(BaseHTTPRequestHandler):
             for e, source, start in rows:
                 pair = (project, json.dumps([e[k] for k in ("run","user","host")]))
                 owner = db.execute("SELECT source FROM owners WHERE project=? AND run=?", pair).fetchone()
+                if delivery is not None:
+                    if start and owner and owner[0] != source:
+                        # An older offline launch must not replace a newer launch.
+                        newer = db.execute("SELECT started FROM deliveries WHERE source=?", owner).fetchone()
+                        if newer and newer[0] > stamp:
+                            db.rollback()
+                            return self.reply({}, 409)
+                    db.execute("""INSERT INTO deliveries VALUES(?,?,?,?)
+                        ON CONFLICT(source) DO UPDATE SET seq=excluded.seq""", (source, seq, stamp, e["time"]))
                 if start or not owner or owner[0]!=source or source=="manual":
                     library.unlocked(db,pair)
                 if owner and owner[0] != source and not (start and (e["metrics"] or e["begin"])):
