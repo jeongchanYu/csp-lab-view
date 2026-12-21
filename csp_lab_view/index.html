@@ -800,11 +800,24 @@ function panelKey(b){
  if(b.title==='그래프 색상')return JSON.stringify(['color',new URLSearchParams(b.closest('tr').querySelector('a').hash.split('?')[1]).get('run')]);
  if(b.title.endsWith(' 필터'))return JSON.stringify(['filter',b.title])
 }
-document.addEventListener('click',e=>{
- let b=e.target.closest('button');if(!b||!(e.ctrlKey||e.metaKey||e.shiftKey))return;
- let k=panelKey(b);if(!k&&b.id!=='back')return;e.preventDefault();e.stopPropagation();
- let url=new URL(location.href);url.hash=b.id==='back'?routeURL():url.hash;url.search='';if(k)url.hash+=(url.hash.includes('?')?'&':'?')+'panel='+encodeURIComponent(k);window.open(url.href,'_blank','noopener')
-},true);
+function openButtonTab(e){
+ const middle=e.type!=='click'&&e.button===1;
+ if(!middle&&!(e.type==='click'&&e.button===0&&(e.ctrlKey||e.metaKey||e.shiftKey)))return;
+ const b=e.target.closest('button');
+ if(!b||b.disabled)return;
+ const k=panelKey(b);
+ if(!k&&b.id!=='back')return;
+ // Suppress middle-button auto-scroll on press, then open once on release.
+ e.preventDefault();
+ if(e.type==='mousedown')return;
+ e.stopPropagation();
+ const url=new URL(location.href);
+ url.search='';
+ if(b.id==='back')url.hash=routeURL();
+ else url.hash+=(url.hash.includes('?')?'&':'?')+'panel='+encodeURIComponent(k);
+ window.open(url.href,'_blank','noopener')
+}
+for(const type of ['mousedown','auxclick','click'])document.addEventListener(type,openButtonTab,true);
 function restorePanel(){
  let url=new URL(location.href),k=new URLSearchParams(url.hash.split('?')[1]).get('panel');if(!k)return;url.hash=url.hash.split(/[?&]panel=/)[0];replaceRoute(url);
  if(k.startsWith('["edit",')){let i=catalog.findIndex(p=>p.name===JSON.parse(k)[1]);if(i>=0)projectForm(i);return}

@@ -23,6 +23,36 @@ vm.runInContext('syncLogoLinks()',context);
 assert.equal(logo.href,context.location.href);
 vm.runInContext("replaceRoute('#/projects?project=Lab&run=test&tab=code&file=train.py')",context);
 assert.equal(logo.href,'http://localhost/#/projects?project=Lab&run=test&tab=code&file=train.py');
+// Buttons use the same destination as Ctrl-click. Native links handle their own tabs.
+const page=fs.readFileSync('csp_lab_view/index.html','utf8');
+const listeners={},openedTabs=[];
+const tabContext=vm.createContext({URL,URLSearchParams,location:context.location,
+  routeURL:()=>'#/projects',document:{addEventListener:(event,fn)=>listeners[event]=fn},
+  window:{open:(...args)=>openedTabs.push(args)}});
+vm.runInContext(page.slice(page.indexOf('function panelKey('),page.indexOf('function restorePanel(')),tabContext);
+function dispatchTab(type,button,id,ctrlKey=false){
+  const target={closest:q=>q==='button'&&id?{id,title:'',closest:()=>null}:null};
+  let prevented=false;
+  listeners[type]({type,button,target,ctrlKey,preventDefault(){prevented=true},stopPropagation(){}});
+  return prevented
+}
+for(const id of ['back','connect','project','columns','bell','help','newWidget','dnewWidget','maximize']){
+  openedTabs.length=0;
+  assert.ok(dispatchTab('mousedown',1,id));
+  assert.equal(openedTabs.length,0);
+  assert.ok(dispatchTab('auxclick',1,id));
+  assert.ok(dispatchTab('click',0,id,true));
+  assert.equal(openedTabs.length,2);
+  assert.deepEqual(openedTabs[0],openedTabs[1]);
+  const dest=new URL(openedTabs[0][0]);
+  if(id==='back')assert.equal(dest.hash,'#/projects');
+  else assert.equal(new URLSearchParams(dest.hash.split('?')[1]).get('panel'),id);
+}
+assert.ok(!dispatchTab('auxclick',1,null));
+assert.ok(!dispatchTab('auxclick',1,'logout'));
+assert.ok(!dispatchTab('auxclick',2,'back'));
+assert.ok(!dispatchTab('click',0,'back'));
+console.log('Middle-click and Ctrl-click destinations passed');
 const script = fs.readFileSync('csp_lab_view/admin.html','utf8').split('<script>')[1].split('</script>')[0];
 vm.runInContext(script,context);
 const run = source=>vm.runInContext(source,context);
