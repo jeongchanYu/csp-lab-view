@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#172438;font:calc(14px * var(--font,1)) "Segoe UI","Malgun Gothic",sans-serif;--a:#852135;--line:#dfe5ec;--mut:#637289}button,input,select{font:inherit;color:inherit;accent-color:var(--a)}button,select,input:not([type=checkbox],[type=range]){background:white;border:1px solid #d7dfe7;border-radius:8px;padding:0 12px;height:36px;min-width:0}button,select,label,input[type=range]{cursor:pointer}button,.row,header,.brand,.tools,label{display:flex;align-items:center;gap:9px}button{justify-content:center;font-weight:500;white-space:nowrap}button:hover,.run:hover{background:#eff5f7}button.main{background:var(--a);color:white;border-color:transparent}button.main:hover{background:#681528}button.icon{padding:6px;height:30px;width:30px;color:#617088;background:transparent;border:0}button.icon:hover,.icon.on{color:var(--a);background:#f8e8ec}svg{width:17px;height:17px;flex:none;vertical-align:middle}h1,h2,h3,p{margin:0}h1{font-size:calc(24px * var(--font,1));letter-spacing:-.8px}h2{font-size:calc(17px * var(--font,1))}h3{font-size:calc(16px * var(--font,1));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small,.mut{color:var(--mut);font-size:calc(12px * var(--font,1))}.grow{flex:1}.brand{font-size:calc(22px * var(--font,1));font-weight:700;letter-spacing:-.9px}.brand svg{width:33px;height:33px}header{height:66px;background:white;padding:0 26px;border-bottom:1px solid var(--line);gap:14px}.sep{height:22px;width:1px;background:var(--line);margin:0 8px}#project{font-weight:600;border:none;padding:0 4px;max-width:32vw}.live{font-size:calc(13px * var(--font,1));color:var(--a);display:flex;align-items:center;gap:8px}.live:before,.dot{content:"";width:7px;height:7px;background:#15b38a;border-radius:50%;display:inline-block}.live:before{box-shadow:0 0 0 4px #e1f7ef}.offline{color:#d05e32}.offline:before{background:currentColor;box-shadow:none}
 #shell{display:flex;min-height:calc(100vh - 66px)}aside{width:264px;flex:none;background:white;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:18px}.badge{font-size:calc(12px * var(--font,1));font-weight:600;background:#f8e8ec;color:var(--a);border-radius:6px;padding:3px 7px}.search{position:relative}.search svg{position:absolute;left:10px;color:#8694a5}.search input{width:100%;padding-left:34px!important;font-size:calc(13px * var(--font,1))}.run{align-items:flex-start;padding:13px 6px;margin:0 -5px;border-radius:7px;gap:10px}.run b{font-size:calc(14px * var(--font,1));font-weight:600;overflow-wrap:anywhere}.run small{display:block;margin-top:5px;overflow-wrap:anywhere}.run .dot{margin-top:7px;flex:none}input[type=checkbox]{margin:2px 0;width:16px;height:16px;flex:none}#runs{border-top:1px solid var(--line);padding-top:5px}.help{border-top:1px solid var(--line);padding-top:17px;line-height:2.1;color:var(--mut);font-size:calc(12px * var(--font,1))}.help b{color:#40526a}
-main{flex:1;min-width:0;padding:24px 28px}.tools{margin:20px 0 16px;gap:14px;flex-wrap:wrap;font-size:calc(13px * var(--font,1));color:#556378}.tools select{height:34px;color:#25354c}.tools input[type=range]{width:105px}#smoothVal{font-variant-numeric:tabular-nums;color:var(--a);font-weight:600}.group{display:flex;background:white;padding:2px;border:1px solid var(--line);border-radius:8px}.grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:17px}.card{background:white;position:relative;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 4px #1a304305;height:var(--height,clamp(312px,36vh,470px));min-height:245px;display:flex;flex-direction:column;padding:14px 16px 12px;min-width:0}.card .row{gap:2px}.card h3{padding-left:3px}.plot{position:relative;flex:1;min-height:0;margin-top:10px}canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:crosshair}.full{position:fixed;inset:3vh 3vw;z-index:5;height:94vh!important;box-shadow:0 0 0 100vw #14263870}.resize{position:absolute;right:5px;bottom:5px;cursor:nwse-resize;width:12px;height:12px;background:repeating-linear-gradient(135deg,transparent 0 3px,#b8c5d1 3px 4px);clip-path:polygon(100% 0,100% 100%,0 100%);touch-action:none}.full .resize{display:none}.tip{position:absolute;font-size:calc(12px * var(--font,1));background:#152336ed;color:white;border-radius:8px;padding:10px 13px;line-height:1.8;pointer-events:none;z-index:2;max-width:85%;overflow-wrap:anywhere}.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+main{flex:1;min-width:0;padding:24px 28px}.tools{margin:20px 0 16px;gap:14px;flex-wrap:wrap;font-size:calc(13px * var(--font,1));color:#556378}.tools select{height:34px;color:#25354c}.tools input[type=range]{width:105px}#smoothVal{font-variant-numeric:tabular-nums;color:var(--a);font-weight:600}.group{display:flex;background:white;padding:2px;border:1px solid var(--line);border-radius:8px}.grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:17px}.card{background:white;position:relative;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 4px #1a304305;height:var(--height,clamp(312px,36vh,470px));min-height:245px;display:flex;flex-direction:column;padding:14px 16px 12px;min-width:0}.card .row{gap:2px}.card h3{padding-left:3px}.plot{position:relative;flex:1;min-height:0;margin-top:10px}canvas{width:100%;height:100%;position:absolute;touch-action:pan-x pan-y;user-select:none;-webkit-touch-callout:none;cursor:crosshair}.full{position:fixed;inset:3vh 3vw;z-index:5;height:94vh!important;box-shadow:0 0 0 100vw #14263870}.resize{position:absolute;right:5px;bottom:5px;cursor:nwse-resize;width:12px;height:12px;background:repeating-linear-gradient(135deg,transparent 0 3px,#b8c5d1 3px 4px);clip-path:polygon(100% 0,100% 100%,0 100%);touch-action:none}.full .resize{display:none}.tip{position:absolute;font-size:calc(12px * var(--font,1));background:#152336ed;color:white;border-radius:8px;padding:10px 13px;line-height:1.8;pointer-events:none;z-index:2;max-width:85%;overflow-wrap:anywhere}.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 dialog,#login form{width:min(430px,92vw);border:1px solid var(--line);border-radius:18px;padding:32px;box-shadow:0 18px 60px #19375b12;background:white;color:inherit}dialog::backdrop{background:#14263866}dialog input,dialog button.main,#login button,#login input[type=password]{width:100%;height:44px}dialog h2{margin-bottom:19px}dialog p,#login p{line-height:1.7;color:var(--mut);margin:10px 0 20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f8;padding:14px;border-radius:9px;line-height:1.6;font-size:calc(13px * var(--font,1))}#login{min-height:100vh;display:grid;place-items:center;background:radial-gradient(#d7e3e8 .8px,transparent 1px) 0 0/22px 22px,#f4f8fa;position:relative;overflow:hidden}#login form{z-index:1;padding:38px}#login h1{margin-top:40px}#login label{margin:17px 0 23px;font-size:calc(13px * var(--font,1))}#login .art{position:absolute;width:100%;height:60%;bottom:0}#err{color:#be4433;margin-top:12px;font-size:calc(13px * var(--font,1))}#empty{text-align:center;padding:80px 8px}#empty button{margin:20px auto}#empty p{color:var(--mut);margin:12px} [hidden]{display:none!important}
 @media(max-width:1100px){aside{width:224px}main{padding:20px 16px}.grid{gap:12px}.card{padding:11px}.tools{gap:8px}}
 @media(max-width:940px){.grid{grid-template-columns:1fr}.group,.optional{display:none}}
@@ -133,6 +133,16 @@ body:has(.boardMax){overflow:hidden}
 #restoreBoard{height:32px;white-space:nowrap}
 #newRun{flex-shrink:0}
 @media(max-width:720px){aside>.row{flex-wrap:wrap}}
+@media (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:720px){
+ .board{min-width:0}
+ .board>.card:not(.full){container-type:inline-size;margin:3px;padding:7px}
+ .board .resize{width:26px;height:26px;right:0;bottom:0}
+ @container (max-width:260px){
+  .board .card>.row,#detail .board .card>.row{flex-wrap:wrap!important;gap:0}
+  .board .card>.row h3,#detail .board .card>.row h3{flex:1 1 calc(100% - 24px);margin:0}
+  .board .card>.row button.icon,#detail .board .card>.row button.icon{width:20%;padding:0;height:28px}
+ }
+}
 </style><link rel="stylesheet" href="/header.css"><link rel="stylesheet" href="/library.css">
 <section id="login" hidden><svg class="art" viewBox="0 0 1400 500" preserveAspectRatio="none"><g fill="none" stroke="#97243d" opacity=".22" id="waves"></g></svg><form id="auth"><div class="brand"></div><h1>워크스페이스 로그인</h1><p>서버 비밀번호를 입력하세요.</p><input type="password" id="pw" placeholder="서버 비밀번호" aria-label="서버 비밀번호" autocomplete="current-password" required><label><input type="checkbox" id="remember">이 브라우저에서 로그인 유지</label><button class="main">로그인</button><div id="err"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></form></section>
 <div id="app" hidden><header></header>
@@ -757,6 +767,7 @@ function editor(title,html){
  $('editor').innerHTML='<div class="row"><h2 class="grow">'+esc(title)+'</h2><button class="icon" onclick="$(\'editor\').close()">'+icon('close')+'</button></div>'+html;$('editor').showModal()
 }
 const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+const portraitCharts=matchMedia('(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:720px)');
 class Board{
  constructor(el,run,prefix=''){
  this.el=el;this.run=run;this.graphs=new Map();this.cards=new Map();this.kind=run?'detail':'dashboard';this.key=run?.id||'main';
@@ -764,9 +775,9 @@ class Board{
  this.axis.onchange=()=>{for(let c of this.graphs.values())c.x=c.y=null;this.render()};
  this.smoothing.oninput=()=>{get('smoothVal').value=(this.smoothing.value/100).toFixed(2);this.render()};
  get('newWidget').onclick=()=>this.edit();
- get('reset').onclick=()=>{this.axis.selectedIndex=0;this.sync.checked=true;this.smoothing.value=0;get('smoothVal').value='0.00';this.destroy();this.state={items:[],known:[]};this.defaults(this.names,false);this.save()};
+ get('reset').onclick=()=>{localStorage.removeItem(this.portraitKey);this.axis.selectedIndex=0;this.sync.checked=true;this.smoothing.value=0;get('smoothVal').value='0.00';this.destroy();this.state={items:[],known:[]};this.defaults(this.names,false);this.save()};
  }
- destroy(){for(let c of this.cards.values()){c.obs?.disconnect();c.el.remove()}this.graphs.clear();this.cards.clear();this.state=null;this.source=null}
+ destroy(){this.mobile=null;for(let c of this.cards.values()){c.obs?.disconnect();c.el.remove()}this.graphs.clear();this.cards.clear();this.state=null;this.source=null}
  save(){let v=structuredClone(this.state);this.source=v;savePref(this.kind,this.key,v,this.run);this.render()}
  add(type,metrics,colors={},config={}){
  let s={type,metrics,colors,config,id:'w'+Date.now()+Math.random(),x:0,y:0,w:type==='graph'?30:20,h:type==='graph'?17:10};
@@ -799,7 +810,8 @@ class Board{
  if(!this.state||(source!==this.source&&JSON.stringify(this.source)!==JSON.stringify(source))){this.destroy();this.source=source;this.state=structuredClone(source||{items:[],known:[]})}
  this.defaults(this.names.filter(k=>!this.state.known.includes(k)),!source);
  if(!this.run)$('empty').hidden=!!this.names.length;
- for(let [id,c] of this.cards)if(!this.state.items.includes(c.spec)){c.obs?.disconnect();c.el.remove();this.cards.delete(id);this.graphs.delete(id)}
+ for(let [id,c] of this.cards)if(!this.state.items.includes(c.spec)){c.obs?.disconnect();c.el.remove();this.cards.delete(id);this.graphs.delete(id);if(!this.state.items.some(item=>item.id===id))this.mobile?.delete(id)}
+ this.layout();
  for(let s of this.state.items){
  let k=s.title||s.metrics.join(' · '),c=this.cards.get(s.id),high=s.type==='max';
  if(!c){
@@ -814,26 +826,48 @@ class Board{
  else c.el.querySelector('.entries').innerHTML=c.series.map(({r,line})=>{let p=extreme(line,high);return '<div class="entry"><div><i style="background:'+r.color+'"></i>'+esc(r.name)+'<br><small>'+esc(r.user+' / '+r.host)+'</small></div><div><b>'+fmt(p.raw)+'</b><br><small>Epoch '+p.epoch+'</small></div></div>'}).join('')||'표시할 값 없음'
  }
  }
- place(c){let {x,y,w,h}=c.spec;c.el.style.gridColumn=(x+1)+' / span '+w;c.el.style.gridRow=(y+1)+' / span '+h}
+ get portraitKey(){return 'portraitLayout:'+JSON.stringify([project,this.kind,this.key])}
+ prepareLayout(){
+  if(!portraitCharts.matches){this.mobile=null;return}
+  if(this.mobile)return;
+  this.mobile=new Map();
+  let saved=JSON.parse(localStorage.getItem(this.portraitKey)||'{}');
+  for(let s of this.state.items)if(Object.hasOwn(saved,s.id))this.mobile.set(s.id,saved[s.id])
+ }
+ layout(){
+  this.prepareLayout();
+  if(!this.mobile)return;
+  let bottom=0;
+  for(let p of this.mobile.values())bottom=Math.max(bottom,p.y+p.h);
+  for(let s of [...this.state.items].sort((a,b)=>a.y-b.y||a.x-b.x)){
+   if(this.mobile.has(s.id))continue;
+   let h=s.type==='graph'?17:10;
+   this.mobile.set(s.id,{x:0,y:bottom,w:60,h});bottom+=h
+  }
+ }
+ position(s){return this.mobile?.get(s.id)||s}
+ place(c){let {x,y,w,h}=this.position(c.spec);c.el.style.gridColumn=(x+1)+' / span '+w;c.el.style.gridRow=(y+1)+' / span '+h}
  wire(c){
- let el=c.el,s=c.spec,bar=el.firstChild;
- bar.lastElementChild.onclick=()=>{this.state.items=this.state.items.filter(t=>t!==s);this.save()};
+ let el=c.el,spec=c.spec,bar=el.firstChild;
+ bar.lastElementChild.onclick=()=>{this.state.items=this.state.items.filter(t=>t!==spec);this.save()};
  for(let handle of [bar,el.querySelector('.resize')])handle.onpointerdown=e=>{
  if(e.button||e.target.closest('button')||el.classList.contains('full'))return;
  e.preventDefault();handle.setPointerCapture(e.pointerId);resizing=true;
- let initial={...s},unit=this.el.clientWidth/60,scroll=this.el.parentNode,top=scroll.scrollTop,left=scroll.scrollLeft;
+ let mobile=this.mobile,s=this.position(spec),initial={...s},unit=this.el.clientWidth/60,scroll=this.el.parentNode,top=scroll.scrollTop,left=scroll.scrollLeft;
  this.el.classList.add('movingGrid');el.classList.add('dragging');
  handle.onpointermove=v=>{
  let dx=Math.round((v.clientX-e.clientX+scroll.scrollLeft-left)/unit),dy=Math.round((v.clientY-e.clientY+scroll.scrollTop-top)/20);
  if(handle===bar){s.x=Math.min(60-s.w,Math.max(0,initial.x+dx));s.y=Math.max(0,initial.y+dy)}
- else{s.w=Math.min(60-s.x,Math.max(Math.ceil((c.a?265:205)/unit),initial.w+dx));s.h=Math.min(200,Math.max(c.a?10:6,initial.h+dy))}
+ else{s.w=Math.min(60-s.x,Math.max(mobile?Math.min(30,Math.ceil(140/unit)):Math.ceil((c.a?265:205)/unit),initial.w+dx));s.h=Math.min(200,Math.max(c.a?10:6,initial.h+dy))}
  this.place(c)
  };
  handle.onlostpointercapture=()=>{
  handle.onpointermove=null;resizing=false;this.el.classList.remove('movingGrid');el.classList.remove('dragging');
- let placed=[s];for(let t of this.state.items.filter(t=>t!==s).sort((a,b)=>a.y-b.y)){
+ if(mobile!==this.mobile)return;
+ let placed=[s];for(let t of this.state.items.map(item=>this.position(item)).filter(t=>t!==s).sort((a,b)=>a.y-b.y)){
  let hit;while(hit=placed.find(p=>overlap(p,t)))t.y=hit.y+hit.h;placed.push(t)}
- this.save()
+ if(mobile){localStorage.setItem(this.portraitKey,JSON.stringify(Object.fromEntries(mobile)));this.render()}
+ else this.save()
  }
  }
  }
@@ -861,7 +895,12 @@ class Board{
 }
 }
 const mainBoard=new Board($('mainBoard'));charts=mainBoard.graphs;
-$('help').onclick=()=>editor('차트 조작 방법','<p>휠 ↑ 확대 · 휠 ↓ 축소 (X축)<br>Ctrl + 휠로 Y축 확대 및 축소<br>Shift + 휠로 좌우 이동<br>Ctrl + 드래그로 자유 이동<br>드래그로 영역 확대 · 더블 클릭으로 확대 해제<br>수평이나 수직으로 끌면 해당 축만 확대합니다.</p><p>제목을 끌어 이동하고 오른쪽 아래 모서리로 크기를 바꿉니다. 겹친 위젯은 아래로 이동합니다. 초기화하면 추가한 위젯과 차트 설정이 사라집니다.</p>');
+portraitCharts.addEventListener('change',()=>{
+ for(let board of [mainBoard,detailBoard])if(board?.state){
+  board.layout();for(let c of board.cards.values())board.place(c)
+ }
+});
+$('help').onclick=()=>editor('차트 조작 방법','<p>휠 ↑ 확대 · 휠 ↓ 축소 (X축)<br>Ctrl + 휠로 Y축 확대 및 축소<br>Shift + 휠로 좌우 이동<br>Ctrl + 드래그로 자유 이동<br>드래그로 영역 확대 · 더블 클릭으로 확대 해제<br>수평이나 수직으로 끌면 해당 축만 확대합니다.</p><p>터치 화면에서는 한 손가락으로 스크롤하고 길게 누른 채 움직여 값을 확인합니다. 두 손가락으로 이동하거나 가로·세로·대각선으로 벌리고 모아 X축·Y축·양축을 확대하거나 축소합니다. 두 번 탭하면 확대가 해제됩니다.</p><p>제목을 끌어 이동하고 오른쪽 아래 모서리로 크기를 바꿉니다. 겹친 위젯은 아래로 이동합니다. 초기화하면 추가한 위젯과 차트 설정이 사라집니다.</p>');
 
 function download(c,button){
  showMenu(button,'<button id="png">'+icon('chart')+'PNG 이미지</button><button id="csv">'+icon('bars')+'CSV 데이터</button>');
@@ -881,6 +920,70 @@ function zoom(c,x,y){
 function tooltip(c,x,y,html){
  let tip=c.tip;tip.innerHTML=html;tip.hidden=false;tip.style.left=Math.max(0,x+tip.offsetWidth+12>c.a.clientWidth?x-tip.offsetWidth-10:x+12)+'px';tip.style.top=Math.max(0,Math.min(y-22,c.a.clientHeight-tip.offsetHeight))+'px'
 }
+function chartTouch(c){
+ const a=c.a;
+ let hold,tap,first,pair,mode;
+ const point=t=>{let rect=a.getBoundingClientRect();return [t.clientX-rect.left,t.clientY-rect.top]};
+ const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+ function span(touches){
+  let p=point(touches[0]),q=point(touches[1]);
+  return {x:(p[0]+q[0])/2,y:(p[1]+q[1])/2,d:distance(p,q),
+   horizontal:Math.abs(p[0]-q[0]),vertical:Math.abs(p[1]-q[1])}
+ }
+ function inspect([x,y]){
+  c.touchFocus=[Math.max(48,Math.min(a.clientWidth-15,x)),Math.max(10,Math.min(a.clientHeight-38,y))];draw(c)
+ }
+ function movePair(now){
+  // Always transform the initial domains, keeping the original midpoint under the fingers.
+  let scale=1;
+  if(Math.abs(now.d-pair.d)>4)scale=pair.d/Math.max(8,now.d);
+  function axis(domain,anchor,shift,factor,log){
+   let next=domain.map(v=>anchor+(v-anchor-shift)*factor);
+   return next[1]-next[0]>1e-10&&next.every(v=>Number.isFinite(raw(v,log))&&(!log||raw(v,log)>0))?next:null
+  }
+  let dx=now.x-pair.x,dy=now.y-pair.y;
+  let fx=pair.horizontal*2>=pair.vertical?scale:1,fy=pair.vertical*2>=pair.horizontal?scale:1;
+  zoom(c,axis(pair.dx,pair.ax,dx/pair.sx,fx,config(c).xlog),
+         axis(pair.dy,pair.ay,-dy/pair.sy,fy,config(c).ylog))
+ }
+ a.addEventListener('touchstart',e=>{
+  clearTimeout(hold);
+  if(!c.ready)return;
+  let t=e.targetTouches;
+  if(t.length===1){
+   mode='pending';first=point(t[0]);
+   hold=setTimeout(()=>{mode='inspect';tap=null;inspect(first)},420);
+   return
+  }
+  e.preventDefault();tap=null;c.touchFocus=null;mode='ignore';draw(c);
+  if(t.length!==2)return;
+  pair=span(t);
+  if(pair.d<8)return;
+  Object.assign(pair,{dx:c.dx,dy:c.dy,sx:c.sx,sy:c.sy,ax:c.ix(pair.x),ay:c.iy(pair.y)});
+  mode='pair'
+ },{passive:false});
+ a.addEventListener('touchmove',e=>{
+  let t=e.targetTouches;
+  if(!t.length)return;
+  if(mode==='pending'&&distance(point(t[0]),first)>7){clearTimeout(hold);mode='scroll';tap=null}
+  if(mode==='inspect'||mode==='pair'||mode==='ignore')e.preventDefault();
+  if(mode==='inspect')inspect(point(t[0]));
+  if(mode==='pair'&&t.length===2)movePair(span(t))
+ },{passive:false});
+ function end(e){
+  clearTimeout(hold);
+  if(e.type==='touchend'&&mode==='pending'){
+   let time=performance.now();
+   if(tap&&time-tap.time<330&&distance(first,tap.point)<30){e.preventDefault();reset(c);tap=null}
+   else tap={point:first,time}
+  }else tap=null;
+  if(mode==='inspect'){c.touchFocus=null;draw(c)}
+  mode=e.targetTouches.length?'ignore':null
+ }
+ a.addEventListener('touchend',end,{passive:false});
+ a.addEventListener('touchcancel',end);
+ a.oncontextmenu=e=>{if(mode)e.preventDefault()}
+}
 function card(k,board,spec){
  let el=document.createElement('article');el.className='card';
  el.innerHTML='<div class="row"><span class="grip">'+icon('grip')+'</span><h3 class="grow" title="'+esc(k)+'">'+esc(k)+'</h3>'+[['sliders','차트 설정'],['reset','확대 초기화'],['download','PNG / CSV 저장'],['expand','크게 보기'],['close','위젯 닫기']].map(([i,title])=>'<button class="icon" title="'+title+'">'+icon(i)+'</button>').join('')+'</div><div class="legend"></div><div class="plot"><canvas></canvas><div class="tip" hidden></div></div><div class="resize"></div>';
@@ -888,6 +991,7 @@ function card(k,board,spec){
  let [edit,home,save,full]=el.querySelectorAll('button');edit.onclick=()=>board.edit(spec);home.onclick=()=>reset(c);save.onclick=()=>download(c,save);
  full.onclick=()=>toggleFull(el,'full',full,'크게 보기');
  c.obs=new ResizeObserver(()=>draw(c));c.obs.observe(a);
+ chartTouch(c);
  a.ondblclick=()=>reset(c);
  let start;
  a.addEventListener('wheel',e=>{
@@ -906,7 +1010,7 @@ function card(k,board,spec){
   if(next[1]-next[0]<=1e-10||!next.every(n=>Number.isFinite(raw(n,log))&&(!log||raw(n,log)>0)))return;
   zoom(c,vertical?null:next,vertical?next:null);
  },{passive:false});
- a.onpointerdown=e=>{if(e.button>1||!c.ready)return;a.setPointerCapture(e.pointerId);start={x:e.offsetX,y:e.offsetY,pan:e.ctrlKey||e.shiftKey||e.button===1,dx:c.dx,dy:c.dy};if(start.pan)a.style.cursor="grabbing";c.tip.hidden=true};
+ a.onpointerdown=e=>{if(e.pointerType==='touch'||e.button>1||!c.ready)return;a.setPointerCapture(e.pointerId);start={x:e.offsetX,y:e.offsetY,pan:e.ctrlKey||e.shiftKey||e.button===1,dx:c.dx,dy:c.dy};if(start.pan)a.style.cursor="grabbing";c.tip.hidden=true};
  function select(e,end){
  let x=e.offsetX,y=e.offsetY;if(!start){draw(c,[x,y]);return}
  if(start.pan){zoom(c,start.dx.map(v=>v+(start.x-x)/c.sx),start.dy.map(v=>v+(y-start.y)/c.sy));return}
@@ -919,8 +1023,8 @@ function card(k,board,spec){
  let box=[hor?start.x:48,ver?start.y:10,hor?x-start.x:a.clientWidth-63,ver?y-start.y:a.clientHeight-48];if(hor||ver){g.fillRect(...box);g.strokeRect(...box)}
  tooltip(c,x,y,(hor&&ver?'X · Y축':hor?'X축만':ver?'Y축만':'좌표')+'<br>X　'+fmt(raw(c.ix(x),config(c).xlog)/c.unit)+c.suffix+'<br>Y　'+fmt(raw(c.iy(y),config(c).ylog)))
  }
- a.onpointermove=e=>select(e,false);a.onpointerup=e=>{if(start)select(e,true);start=null;a.style.cursor=""};
- a.onpointercancel=()=>{start=null;a.style.cursor="";draw(c)};a.onpointerleave=()=>{if(!start)draw(c)};return c
+ a.onpointermove=e=>{if(e.pointerType!=='touch')select(e,false)};a.onpointerup=e=>{if(start)select(e,true);start=null;a.style.cursor=""};
+ a.onpointercancel=()=>{start=null;a.style.cursor="";draw(c)};a.onpointerleave=e=>{if(e.pointerType!=='touch'&&!start)draw(c)};return c
 }
 paths.restore='M4 9H9V4M15 4V9H20M20 15H15V20M9 20V15H4';
 function toggleFull(el,cls,button,label){
@@ -955,8 +1059,8 @@ document.onkeydown=e=>{
 function ticks([a,b],n){let z=(b-a)/n,p=10**Math.floor(Math.log10(z)),step=p*([1,2,2.5,5,10].find(f=>f>=z/p)||10),out=[];
  for(let v=Math.ceil(a/step-1e-8)*step;v<=b+step*1e-8&&out.length<30;v+=step)out.push(Math.abs(v)<step*1e-6?0:v);return out}
 function fmt(v){return String(+v.toPrecision(5))}
-function draw(c,mouse){
- let {a,series,tip}=c,w=a.clientWidth,h=a.clientHeight,d=devicePixelRatio||1;if(!series||w<90||h<60)return;
+function draw(c,mouse=c.touchFocus){
+ let {a,series,tip}=c,w=a.clientWidth,h=a.clientHeight,d=devicePixelRatio||1;if(!series||w<70||h<60)return;
  tip.hidden=true;if(a.width!==Math.round(w*d)||a.height!==Math.round(h*d)){a.width=Math.round(w*d);a.height=Math.round(h*d)}
  let g=c.ctx=a.getContext('2d'),css=getComputedStyle(c.el);g.setTransform(d,0,0,d,0,0);g.fillStyle=css.backgroundColor;g.fillRect(0,0,w,h);
  let l=48,t=10,b=h-38,r=w-15,min=Infinity,max=-Infinity,x0=Infinity,x1=-Infinity;

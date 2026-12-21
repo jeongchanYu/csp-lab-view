@@ -1,0 +1,55 @@
+// Run with node test_chart_touch.js
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const html=require('node:fs').readFileSync('csp_lab_view/index.html','utf8');
+new vm.Script(html.split('<script>')[1].split('</script>')[0]);
+const media={matches:true}, storage=new Map(),handlers={};
+let hold,result,resets=0;
+const ctx={matchMedia:()=>media,project:'one',localStorage:{getItem:k=>storage.get(k)},
+ setTimeout:fn=>{hold=fn},clearTimeout:()=>{hold=null},performance,
+ draw(){},reset(){resets++},zoom(c,x,y){result=[...x,...y]},config:()=>({})};
+vm.createContext(ctx);
+vm.runInContext(html.slice(html.indexOf('const portraitCharts='),html.indexOf('const mainBoard=new'))+';this.Board=Board',ctx);
+vm.runInContext(html.slice(html.indexOf('function chartTouch('),html.indexOf('function card(k,')),ctx);
+ctx.raw=x=>x;
+const c={ready:true,dx:[0,100],dy:[0,100],sx:2,sy:2,ix:x=>x/2,iy:y=>100-y/2,
+ a:{addEventListener:(name,f)=>handlers[name]=f,getBoundingClientRect:()=>({left:0,top:0}),clientWidth:200,clientHeight:200}};
+ctx.chartTouch(c);
+function fire(name,...points){
+ let blocked=false;
+ handlers['touch'+name]({type:'touch'+name,targetTouches:points.map(([clientX,clientY])=>({clientX,clientY})),preventDefault(){blocked=true}});
+ return blocked;
+}
+fire('start',[90,90]);
+assert.equal(fire('move',[90,120]),false);
+assert.equal(hold,null);
+fire('end');
+fire('start',[90,90]);hold();
+assert.equal(fire('move',[100,120]),true);
+assert.deepEqual([...c.touchFocus],[100,120]);
+fire('end');assert.equal(c.touchFocus,null);
+for(let i=0;i<2;i++){fire('start',[100,100]);fire('end')}
+assert.equal(resets,1);
+function pair(start,end,expected){
+ fire('start',start[0]);assert.ok(fire('start',...start));assert.ok(fire('move',...end));
+ for(let i=0;i<4;i++)assert.ok(Math.abs(result[i]-expected[i])<1e-8);
+ fire('end',end[0]);fire('end');
+}
+pair([[50,100],[150,100]],[[0,100],[200,100]],[25,75,0,100]);
+pair([[100,50],[100,150]],[[100,75],[100,125]],[0,100,-50,150]);
+pair([[50,50],[150,150]],[[0,0],[200,200]],[25,75,25,75]);
+pair([[50,50],[150,150]],[[70,60],[170,160]],[-10,90,5,105]);
+pair([[25,100],[75,100]],[[20,100],[120,100]],[7.5,57.5,0,100]);
+const board=Object.create(ctx.Board.prototype);
+const items=[0,30].map(x=>({id:'g'+x,type:'graph',x,y:0,w:30,h:17}));
+Object.assign(board,{kind:'dashboard',key:'main',state:{items}});
+board.layout();
+assert.equal(board.position(items[0]).w,60);
+assert.equal(board.position(items[1]).y,17);
+board.position(items[0]).w=30;
+Object.assign(board.position(items[1]),{x:30,y:0,w:30});
+storage.set(board.portraitKey,JSON.stringify(Object.fromEntries(board.mobile)));
+media.matches=false;board.layout();assert.equal(board.position(items[1]),items[1]);
+media.matches=true;board.layout();assert.equal(board.position(items[1]).x,30);
+assert.equal(board.position(items[1]).y,0);
+console.log('Touch gestures and portrait layout passed');
