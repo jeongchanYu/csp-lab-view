@@ -150,7 +150,17 @@ body:has(.boardMax){overflow:hidden}
 .refRow .row+.row,.refRow .dynamic,.refRow .dynamic+.row{margin-top:8px}
 .refRow .row input:not([type=checkbox]),.refRow select{min-width:0;flex:1;height:32px;padding:0 6px;width:100%}
 .refRow .row input.label{flex:1 1 65px}
-.refRow .swatch{width:24px;height:24px;border-radius:50%;padding:0}
+.refRow .lineTools{display:grid;grid-template-columns:30px minmax(0,1fr) 70px;gap:8px;align-items:center}
+.refRow .lineColor{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid var(--paper);box-shadow:0 0 0 1px var(--mut);color:white;justify-self:center}
+.lineColor svg{width:14px;height:14px;filter:drop-shadow(0 0 1.5px #000)}
+.lineColor:hover{outline:2px solid var(--a);outline-offset:2px}
+.lineStyles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--paper)}
+.lineStyles button{width:100%;height:28px;padding:0 4px;border:1px solid transparent;background:transparent;border-radius:5px;color:var(--text)}
+.lineStyles button:hover{background:var(--bg)}
+.lineStyles button[aria-pressed=true]{border-color:var(--a);background:var(--soft);color:var(--a)}
+.lineStyles svg{width:100%;height:16px}
+.refRow .lineInfo{margin-top:7px;justify-content:space-between}
+.lineInfo small{flex:1 1 145px}
 .refRow .icon{width:27px;height:28px;padding:0}
 .refRow .remove{color:#d33c4a}
 .refRow label{font-size:12px;gap:4px}
@@ -794,6 +804,22 @@ function bindPalette(b,title){
   d.showModal()
  }
 }
+function referencePattern(style,width){
+ return {solid:[],dot:[.1,width+3],dash:[8,5],dashdot:[9,4,2,4]}[style]
+}
+function lineStyleButtons(group,selected){
+ function select(style){
+  for(let button of group.children)button.setAttribute('aria-pressed',String(button.value===style))
+ }
+ for(let [style,title] of Object.entries({solid:'실선',dot:'점선',dash:'파선',dashdot:'일점쇄선'})){
+  const button=document.createElement('button');
+  button.type='button';button.value=style;button.title=title;button.setAttribute('aria-label',title);
+  const pattern=referencePattern(style,2).join(' ')||'none';
+  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 16" preserveAspectRatio="none"><path d="M2 8H46" stroke="currentColor" stroke-width="2.4" stroke-linecap="'+(style==='dot'?'round':'butt')+'" stroke-dasharray="'+pattern+'"/></svg>';
+  button.onclick=()=>select(style);group.append(button)
+ }
+ select(selected)
+}
 function referenceEditor(board,cfg){
  const panel=document.createElement('fieldset');
  panel.id='references';
@@ -806,23 +832,23 @@ function referenceEditor(board,cfg){
   if(list.children.length>=64)return alert('그래프당 기준선은 64개까지 추가할 수 있습니다.');
   let row=document.createElement('div');
   row.className='refRow';
-  row.innerHTML='<div class="row"><button type="button" class="swatch" title="기준선 색상"></button>'+
+  row.innerHTML='<div class="row">'+
    '<input class="label" placeholder="이름 (선택)" aria-label="기준선 이름" maxlength="160">'+
    '<button type="button" class="icon visibility"></button><button type="button" class="icon lock"></button>'+
    '<button type="button" class="icon remove" title="기준선 삭제">'+icon('close')+'</button></div>'+
    '<div class="row"><select class="kind" aria-label="기준선 종류"><option value="y">수평 · Y값</option><option value="x">수직 · Epoch</option><option value="max">런 최댓값</option><option value="min">런 최솟값</option></select>'+
    '<input type="number" class="value" aria-label="기준값" required></div>'+
    '<div class="dynamic"><select class="source" aria-label="기준 런"></select><select class="metric" aria-label="기준 지표"></select></div>'+
-   '<div class="row"><select class="style" aria-label="선 모양"><option value="solid">실선</option><option value="dot">점선</option><option value="dash">파선</option><option value="dashdot">일점쇄선</option></select>'+
-   '<select class="width" aria-label="두께"></select><label><input class="show" type="checkbox">값 표시</label></div>'+
-   '<small></small>';
+   '<div class="row lineTools"><button type="button" class="lineColor" aria-label="기준선 색상" title="기준선 색상">'+icon('edit')+'</button>'+
+   '<div class="lineStyles" role="group" aria-label="선 모양"></div><select class="width" aria-label="선 두께" title="선 두께"></select></div>'+
+   '<div class="row lineInfo"><small></small><label><input class="show" type="checkbox">값 표시</label></div>';
   list.append(row);
   const get=k=>row.querySelector('.'+k);
-  const kind=get('kind'),value=get('value'),source=get('source'),metric=get('metric'),swatch=get('swatch');
+  const kind=get('kind'),value=get('value'),source=get('source'),metric=get('metric'),swatch=get('lineColor');
   swatch.value=ref.color||(['#d62728','#1f77b4','#2ca02c','#9467bd'][(list.children.length-1)%4]);
   bindPalette(swatch,'기준선 색상');
   kind.value=ref.kind||'y';value.value=ref.value??'';
-  get('label').value=ref.label||'';get('style').value=ref.style||'dot';
+  get('label').value=ref.label||'';lineStyleButtons(get('lineStyles'),ref.style||'dot');
   for(let w=1;w<=5;w++)get('width').add(new Option(w+'px',w));
   get('width').value=ref.width||2;get('show').checked=ref.showValue!==false;
   function toggle(button,state,on,off,yes,no){
@@ -856,7 +882,7 @@ function referenceEditor(board,cfg){
   }
   kind.onchange=update;update();
   row.read=()=>{
-   let line={kind:kind.value,label:get('label').value.trim(),color:swatch.value,style:get('style').value,
+   let line={kind:kind.value,label:get('label').value.trim(),color:swatch.value,style:get('lineStyles').querySelector('[aria-pressed=true]').value,
     width:+get('width').value,showValue:get('show').checked,hidden:get('visibility').getAttribute('aria-pressed')==='true',
     locked:get('lock').getAttribute('aria-pressed')==='true'};
    if(value.disabled){
@@ -897,7 +923,7 @@ function paintReferences(c,g,l,t,r,b,X,Y,css){
   if(!Number.isFinite(pos)||pos<(vertical?l:t)||pos>(vertical?r:b))continue;
   g.strokeStyle=ref.color;g.lineWidth=ref.width;
   g.lineCap=ref.style==='dot'?'round':'butt';
-  g.setLineDash({solid:[],dot:[.1,ref.width+3],dash:[8,5],dashdot:[9,4,2,4]}[ref.style]);
+  g.setLineDash(referencePattern(ref.style,ref.width));
   g.beginPath();g.moveTo(vertical?pos:l,vertical?t:pos);g.lineTo(vertical?pos:r,vertical?b:pos);g.stroke();
   if(!ref.locked&&!ref.source)c.hits.push({ref,pos,vertical});
   let text=[ref.label,ref.showValue?(vertical?'Epoch ':'')+fmt(value):''].filter(Boolean).join(' · ');
