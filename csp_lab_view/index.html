@@ -456,8 +456,8 @@ async function poll(){
  }catch(e){offline();if(!version&&$('login').hidden){$('login').hidden=false;$('err').textContent='서버 연결을 확인하세요.'}}
  if($('login').hidden)setTimeout(poll,2500)
 }
-let clockOffset=0,visible=[],fields=[],shown=JSON.parse(localStorage.columns6||'["state","user","host","created"]');
-const labels={name:'런 이름',state:'상태',user:'사용자',host:'서버',step:'Epoch',created:'생성 시간',tags:'태그',note:'메모',locked:'잠금'},label=k=>labels[k]||k.slice(2);
+let clockOffset=0,visible=[],fields=[],shown=JSON.parse(localStorage.columns6||'["state","host","user","created"]');
+const labels={name:'런 이름',state:'상태',host:'서버',user:'사용자',created:'생성 시간',step:'Epoch',tags:'태그',note:'메모',locked:'잠금'},label=k=>labels[k]||k.slice(2);
 function state(r){return r.status==='finished'?'완료':r.status==='failed'?'실패':r.status==='stopped'||Date.now()+clockOffset-r.time>75000?'중단':'실행 중'}
 function val(r,k){
  if(k==='tags')return runMeta(r).tags.join(', ')||'-';
@@ -492,7 +492,7 @@ function setWidths(keys){
 }
 function list(){
  fields=[...new Set([...Object.keys(labels),...[...runs.values()].flatMap(r=>Object.keys(r.params).map(k=>'p:'+k))])];
- let q=$('query').value.trim().toLowerCase(),keys=[...new Set([...orderKeys,'name',...shown])].filter(k=>fields.includes(k)&&(k==='name'||shown.includes(k)));
+ let q=$('query').value.trim().toLowerCase(),keys=[...new Set([...orderKeys,...fields])].filter(k=>fields.includes(k)&&(k==='name'||shown.includes(k)));
  visible=[...runs.values()].filter(r=>{r.state=state(r);r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
  if(sortKey)visible.sort((a,b)=>{let x=sortKey==='created'?a.created:val(a,sortKey),y=sortKey==='created'?b.created:val(b,sortKey);return direction*(Number.isFinite(+x)&&Number.isFinite(+y)?x-y:String(x).localeCompare(String(y),'ko',{numeric:true}))});
  visible.sort((a,b)=>Number(b.pin)-Number(a.pin));
