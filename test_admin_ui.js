@@ -96,7 +96,7 @@ async function testNoticeScope(){
   assert.match(nodes.get('bell').innerHTML,/<b>1<\/b>/);
   assert.equal(context.localStorage.readNotice,undefined);
   assert.equal(run('pendingTone'),true);
-  assert.equal(nodes.get('readAll').hidden,false);
+  assert.equal(nodes.get('readAll').disabled,false);
   context.window.AudioContext=class {
     state='suspended';
     async resume(){this.state='running'}
@@ -108,20 +108,34 @@ async function testNoticeScope(){
   assert.equal(tones,2);
   await run('checkNotices()');
   assert.equal(tones,2);
-  run('markNoticesRead(lastNotice);renderNoticeList()');
-  assert.equal(context.localStorage.readNotice,12);
-  assert.equal(nodes.get('readAll').hidden,true);
+  run('markNoticesRead(notices);renderNoticeList()');
+  assert.deepEqual(JSON.parse(context.localStorage.readNoticesV2),['12:0']);
+  assert.equal(nodes.get('readAll').disabled,true);
   assert.match(nodes.get('bell').title,/0개/);
   context.headerApi=async()=>[{...stopped,id:13},stopped];
   await run('checkNotices()');
   assert.equal(tones,3);
-  assert.equal(context.localStorage.readNotice,12);
+  assert.deepEqual(JSON.parse(context.localStorage.readNoticesV2),['12:0']);
   assert.match(nodes.get('bell').title,/1개/);
   context.localStorage.sound='off';
   context.headerApi=async()=>[{...stopped,id:14},{...stopped,id:13},stopped];
   await run('checkNotices()');
   assert.equal(tones,3);
   assert.match(nodes.get('bell').title,/2개/);
-  console.log('Logo, notification scope, unread stopped runs and audio recovery passed')
+  // Opening and reopening the actual bell must not clear a pre-existing badge.
+  context.showMenu=()=>{opened=true};
+  context.headerApi=async()=>[];
+  document.getElementById('noticeScope').options=[{value:'project:Other'}];
+  await nodes.get('bell').onclick();
+  assert.equal(nodes.get('readAll').disabled,false);
+  assert.match(nodes.get('bell').title,/2개/);
+  list.onclick({target:{closest:()=>({dataset:{notice:'14'}})}});
+  assert.match(nodes.get('bell').title,/1개/);
+  await nodes.get('bell').onclick();
+  assert.match(nodes.get('bell').title,/1개/);
+  nodes.get('readAll').onclick();
+  assert.equal(nodes.get('readAll').disabled,true);
+  assert.match(nodes.get('bell').title,/0개/);
+  console.log('Notification filter, audio, opening bell, individual read and read all passed')
 }
 testNoticeScope().catch(error=>{console.error(error);process.exitCode=1});
