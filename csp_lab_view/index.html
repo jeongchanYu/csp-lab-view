@@ -428,11 +428,11 @@ async function readPrefs(v){
  let changed=next.size!==prefs.size||[...next].some(([k,v])=>JSON.stringify(prefs.get(k))!==JSON.stringify(v));
  if(!changed)return;
 
- sampleHidden=new Set((next.get("sampleHidden:")||[]).map(row=>JSON.stringify(row)));
+ sampleVisible=new Set((next.get("sampleVisible:")||[]).map(row=>JSON.stringify(row)));
  prefs=next;render()
 }
-let sampleHidden=new Set();
-function clearPage(){sampleHidden.clear();if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
+let sampleVisible=new Set(),hoveredRun=null;
+function clearPage(){sampleVisible.clear();hoveredRun=null;if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){boardMinimized(!home&&localStorage.getItem('minBoard:'+project)==='1');$('adminLink').hidden=!home;$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function choose(p){
@@ -442,7 +442,7 @@ async function choose(p){
 window.onunhandledrejection=e=>{if($('login').hidden)alert(e.reason.message)};
 function event(d){
  let id=JSON.stringify([d.run,d.user,d.host]);if(d.deleted){runs.delete(id);return}let r=runs.get(id);
- if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],active:!(localState()[id]?.hidden??sampleHidden.has(id)),pin:!!localState()[id]?.pin,points:[]};runs.set(id,r)}
+ if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],points:[]};runs.set(id,r)}
  Object.assign(r,{created:d.created||r.created||d.time,params:d.params||{},time:d.time,host:d.host,user:d.user,status:d.status});
  if(Object.keys(d.metrics).length){let last=r.points.at(-1);let point={...d,time:d.pointTime??d.time};if(!last||last.step<d.step)r.points.push(point);else{let i=r.points.findIndex(p=>p.step>=d.step);r.points.splice(i,+(r.points[i].step===d.step),point)}}
 }
@@ -496,10 +496,21 @@ function setWidths(keys){
  grip.ondblclick=()=>{delete columnWidths[keys[i]];localStorage.runWidths=JSON.stringify(columnWidths);apply()}
  })
 }
+function chartVisible(r,saved){
+ return saved?.hidden===undefined ? r.state==='실행 중'||sampleVisible.has(r.id) : !saved.hidden
+}
+function hoverRun(id){
+ if(id===hoveredRun)return;
+ const last=hoveredRun;hoveredRun=id;
+ for(let c of mainBoard.graphs.values()){
+  if(c.series?.some(({r})=>r.id===id||r.id===last))draw(c)
+ }
+}
 function list(){
+ const saved=localState();
  fields=[...new Set([...Object.keys(labels),...[...runs.values()].flatMap(r=>Object.keys(r.params).map(k=>'p:'+k))])];
  let q=$('query').value.trim().toLowerCase(),keys=[...new Set([...orderKeys,...fields])].filter(k=>fields.includes(k)&&(k==='name'||shown.includes(k)));
- visible=[...runs.values()].filter(r=>{r.state=state(r);r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
+ visible=[...runs.values()].filter(r=>{r.state=state(r);r.active=chartVisible(r,saved[r.id]);r.pin=!!saved[r.id]?.pin;r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
  if(sortKey)visible.sort((a,b)=>{let x=sortKey==='created'?a.created:val(a,sortKey),y=sortKey==='created'?b.created:val(b,sortKey);return direction*(Number.isFinite(+x)&&Number.isFinite(+y)?x-y:String(x).localeCompare(String(y),'ko',{numeric:true}))});
  visible.sort((a,b)=>Number(b.pin)-Number(a.pin));
  let limit=+$('limit').value,total=Math.max(1,Math.ceil(visible.length/limit));pageIndex=Math.min(pageIndex,total-1);let start=pageIndex*limit;
@@ -508,11 +519,19 @@ function list(){
  let pageRows=visible.slice(start,start+limit),pageSet=new Set(pageRows);for(let r of runs.values())if(!pageSet.has(r))r.checked=false;
  let n=pageRows.filter(r=>r.checked).length;$('chosen').textContent=n+' / '+pageRows.length;$('count').textContent=runs.size;
  $('chips').innerHTML=[...filters].map(([k,[o,b]],j)=>'<button class="tiny" onclick="dropFilter('+j+')">'+esc(label(k)+' '+o+' '+b)+' ×</button>').join('');
- $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td data-column="'+esc(k)+'" class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='name'&&runMeta(r).locked?'<span class="runLock" role="img" aria-label="잠긴 런" title="잠긴 런">'+icon('locked')+'</span> ':'')+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
+ $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+' · Shift+클릭으로 자동 표시 복원'+'" onclick="toggle('+i+',event.shiftKey)">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+')"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td data-column="'+esc(k)+'" class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='name'&&runMeta(r).locked?'<span class="runLock" role="img" aria-label="잠긴 런" title="잠긴 런">'+icon('locked')+'</span> ':'')+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
 th.ondragstart=e=>{from=i;e.dataTransfer.setData('text/plain',keys[i]);resizing=true};th.ondragend=()=>resizing=false;
  th.ondragover=e=>e.preventDefault();th.ondrop=e=>{e.preventDefault();resizing=false;if(from==null)return;keys.splice(i,0,keys.splice(from,1)[0]);orderKeys=keys;localStorage.keys6=JSON.stringify(keys);list()}
  }); $('all').checked=n>0&&n===pageRows.length;$('all').indeterminate=n>0&&n<pageRows.length;$('all').onchange=e=>{pageRows.forEach(r=>r.checked=e.target.checked);list()};setWidths(keys)
- $('runs').oncontextmenu=e=>{
+ const table=$('runs'),body=table.querySelector('tbody');
+ function pointAt(row){
+  const run=pageRows[row?.sectionRowIndex];
+  hoverRun(run?.active?run.id:null)
+ }
+ body.onpointerover=e=>{if(e.pointerType!=='touch')pointAt(e.target.closest('tr'))};
+ body.onpointerleave=()=>hoverRun(null);
+ if(hoveredRun)pointAt(body.querySelector('tr:hover'));
+ table.oncontextmenu=e=>{
  let cell=e.target.closest('td[data-column]');if(!cell)return;
  let r=pageRows[cell.parentElement.sectionRowIndex],k=cell.dataset.column;
  if(!r||k==='created')return;e.preventDefault();
@@ -573,12 +592,22 @@ async function bulk(action){
  let v=version;if(project)await api('delete',{project,batch:selected.map(identity)});if(v!==version)return;for(let r of selected)runs.delete(r.id)
  }else for(let r of selected)rememberRun(r,{active:action==='show'});render()
 }
-function toggle(i){rememberRun(visible[i],{active:!visible[i].active});render()}
+function toggle(i,auto=false){
+ const r=visible[i];rememberRun(r,{active:auto?undefined:!r.active});render()
+}
 $('query').oninput=render;
 let orderKeys=JSON.parse(localStorage.keys6||'[]'),pageIndex=0,revision;
 function localState(){return JSON.parse(localStorage['runs:'+project]||'{}')}
 function moveLocal(a,b){localStorage['runs:'+b]=localStorage['runs:'+a]||'{}';localStorage.removeItem('runs:'+a)}
-function rememberRun(r,change){Object.assign(r,change);let s=localState();s[r.id]={hidden:!r.active,pin:r.pin};localStorage['runs:'+project]=JSON.stringify(s)}
+function rememberRun(r,change){
+ const saved=localState(),item=saved[r.id]??={};
+ if('pin' in change)item.pin=change.pin;
+ if('active' in change){
+  if(change.active===undefined)delete item.hidden;
+  else item.hidden=!change.active
+ }
+ localStorage['runs:'+project]=JSON.stringify(saved)
+}
 function pinRun(i){let r=visible[i];rememberRun(r,{pin:!r.pin});pageIndex=0;list()}
 $('limit').value=localStorage.limit||'25';$('limit').onchange=e=>{localStorage.limit=e.target.value;pageIndex=0;list()};
 $('prev').onclick=()=>{pageIndex--;list()};$('next').onclick=()=>{pageIndex++;list()};
@@ -1112,7 +1141,7 @@ $('help').onclick=()=>editor('차트 조작 방법','<p>휠 ↑ 확대 · 휠 �
 function download(c,button){
  showMenu(button,'<button id="png">'+icon('chart')+'PNG 이미지</button><button id="csv">'+icon('bars')+'CSV 데이터</button>');
  function send(url,ext){let a=document.createElement('a');a.download=c.k.replace(/[^a-z0-9가-힣_.-]/gi,'_')+'.'+ext;a.href=url;a.click();hideMenu()}
- $('png').onclick=()=>{draw(c);let out=document.createElement('canvas'),d=devicePixelRatio||1;out.width=c.a.width;out.height=c.a.height+(45+21*c.series.length)*d;let g=out.getContext('2d');g.scale(d,d);let w=out.width/d;g.fillStyle=getComputedStyle(c.el).backgroundColor;g.fillRect(0,0,w,out.height/d);g.fillStyle=getComputedStyle(c.el).color;g.font='bold 16px sans-serif';g.fillText(c.k,14,24,w-28);g.drawImage(c.a,0,35,w,c.a.height/d);g.font='13px sans-serif';c.series.forEach(({r},i)=>{g.fillStyle=r.color;g.fillText('● '+[r.name,r.user,r.host].join(' / '),14,52+c.a.height/d+21*i,w-28)});send(out.toDataURL(),'png')};
+ $('png').onclick=()=>{draw(c,null,null);let out=document.createElement('canvas'),d=devicePixelRatio||1;out.width=c.a.width;out.height=c.a.height+(45+21*c.series.length)*d;let g=out.getContext('2d');g.scale(d,d);let w=out.width/d;g.fillStyle=getComputedStyle(c.el).backgroundColor;g.fillRect(0,0,w,out.height/d);g.fillStyle=getComputedStyle(c.el).color;g.font='bold 16px sans-serif';g.fillText(c.k,14,24,w-28);g.drawImage(c.a,0,35,w,c.a.height/d);g.font='13px sans-serif';c.series.forEach(({r},i)=>{g.fillStyle=r.color;g.fillText('● '+[r.name,r.user,r.host].join(' / '),14,52+c.a.height/d+21*i,w-28)});send(out.toDataURL(),'png')};
  $('csv').onclick=()=>{let rows=['run,user,host,epoch,elapsed_seconds,metric,value'];let quote=s=>'"'+(/^[=+@-]/.test(s)?"'":"")+String(s).replaceAll('"','""')+'"';for(let {r,line} of c.series)for(let p of line)rows.push([quote(c.comparison?c.run.name:r.name),quote(c.comparison?c.run.user:r.user),quote(r.host),p.epoch,p.elapsed,quote(c.comparison?r.name:c.spec.metrics[0]),p.raw].join(','));let url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));send(url,'csv');setTimeout(()=>URL.revokeObjectURL(url),5000)}
 }
 function transform(x,log){return log?Math.log10(x):x}
@@ -1197,6 +1226,9 @@ function chartTouch(c){
  a.addEventListener('touchcancel',end);
  a.oncontextmenu=e=>{if(mode)e.preventDefault()}
 }
+function plotPoint(a,x,y){
+ return [Math.max(48,Math.min(a.clientWidth-15,x)),Math.max(10,Math.min(a.clientHeight-38,y))]
+}
 function card(k,board,spec){
  let el=document.createElement('article');el.className='card';
  el.innerHTML='<div class="row"><span class="grip">'+icon('grip')+'</span><h3 class="grow" title="'+esc(k)+'">'+esc(k)+'</h3>'+[['sliders','차트 설정'],['reset','확대 초기화'],['download','PNG / CSV 저장'],['expand','크게 보기'],['close','위젯 닫기']].map(([i,title])=>'<button class="icon" title="'+title+'">'+icon(i)+'</button>').join('')+'</div><div class="legend"></div><div class="plot"><canvas></canvas><div class="tip" hidden></div></div><div class="resize"></div>';
@@ -1223,12 +1255,15 @@ function card(k,board,spec){
   if(next[1]-next[0]<=1e-10||!next.every(n=>Number.isFinite(raw(n,log))&&(!log||raw(n,log)>0)))return;
   zoom(c,vertical?null:next,vertical?next:null);
  },{passive:false});
- a.onpointerdown=e=>{if(e.pointerType==='touch'||e.button>1||!c.ready)return;a.setPointerCapture(e.pointerId);
+ a.onpointerdown=e=>{if(e.pointerType==='touch'||e.button>1||!c.ready)return;
+ const [x,y]=plotPoint(a,e.offsetX,e.offsetY);
+ if(x!==e.offsetX||y!==e.offsetY)return;
+ a.setPointerCapture(e.pointerId);
  let hit=!e.button&&!e.ctrlKey&&!e.shiftKey&&referenceHit(c,e.offsetX,e.offsetY);
  if(hit){c.moving={...hit,value:hit.ref.value};return}
  start={x:e.offsetX,y:e.offsetY,pan:e.ctrlKey||e.shiftKey||e.button===1,dx:c.dx,dy:c.dy};if(start.pan)a.style.cursor="grabbing";c.tip.hidden=true};
  function select(e,end){
- let x=e.offsetX,y=e.offsetY;
+ let [x,y]=start||c.moving?plotPoint(a,e.offsetX,e.offsetY):[e.offsetX,e.offsetY];
  if(c.moving){moveReference(c,x,y);return}
  if(!start){
   let hit=referenceHit(c,x,y);
@@ -1242,7 +1277,7 @@ function card(k,board,spec){
  const hor=distance>6&&dx>tolerance,ver=distance>6&&dy>tolerance;
  if(end){let sorted=(a,b)=>[Math.min(a,b),Math.max(a,b)];if(hor||ver)zoom(c,hor?sorted(c.ix(start.x),c.ix(x)):null,ver?sorted(c.iy(y),c.iy(start.y)):null);else draw(c);return}
  draw(c);let g=c.ctx;g.fillStyle='#b2395c30';g.strokeStyle='#b43f62';
- let box=[hor?start.x:48,ver?start.y:10,hor?x-start.x:a.clientWidth-63,ver?y-start.y:a.clientHeight-48];if(hor||ver){g.fillRect(...box);g.strokeRect(...box)}
+ let box=[hor?start.x:48,ver?start.y:10,hor?x-start.x:a.clientWidth-63,ver?y-start.y:a.clientHeight-48];if(hor||ver){g.save();g.beginPath();g.rect(48,10,a.clientWidth-63,a.clientHeight-48);g.clip();g.fillRect(...box);g.strokeRect(...box);g.restore()}
  tooltip(c,x,y,(hor&&ver?'X · Y축':hor?'X축만':ver?'Y축만':'좌표')+'<br>X　'+fmt(raw(c.ix(x),config(c).xlog)/c.unit)+c.suffix+'<br>Y　'+fmt(raw(c.iy(y),config(c).ylog)))
  }
  a.onpointermove=e=>{if(e.pointerType!=='touch')select(e,false)};a.onpointerup=e=>{if(e.pointerType==='touch')return;if(c.moving)return finishReference(c,true);if(start)select(e,true);start=null;a.style.cursor=""};
@@ -1281,7 +1316,10 @@ document.onkeydown=e=>{
 function ticks([a,b],n){let z=(b-a)/n,p=10**Math.floor(Math.log10(z)),step=p*([1,2,2.5,5,10].find(f=>f>=z/p)||10),out=[];
  for(let v=Math.ceil(a/step-1e-8)*step;v<=b+step*1e-8&&out.length<30;v+=step)out.push(Math.abs(v)<step*1e-6?0:v);return out}
 function fmt(v){return String(+v.toPrecision(5))}
-function draw(c,mouse=c.touchFocus){
+function dimRunColor(color){
+ return color.replace(/[0-9a-f]{2}/gi,pair=>Math.round(parseInt(pair,16)*.68).toString(16).padStart(2,'0'))
+}
+function draw(c,mouse=c.touchFocus,highlight=hoveredRun){
  let {a,series,tip}=c,w=a.clientWidth,h=a.clientHeight,d=devicePixelRatio||1;if(!series||w<70||h<60)return;
  tip.hidden=true;if(a.width!==Math.round(w*d)||a.height!==Math.round(h*d)){a.width=Math.round(w*d);a.height=Math.round(h*d)}
  let g=c.ctx=a.getContext('2d'),css=getComputedStyle(c.el);g.setTransform(d,0,0,d,0,0);g.fillStyle=css.backgroundColor;g.fillRect(0,0,w,h);
@@ -1316,8 +1354,11 @@ function draw(c,mouse=c.touchFocus){
  g.save();g.beginPath();g.rect(l-3,t-3,r-l+6,b-t+6);g.clip();
  let focus=mouse&&mouse[0]>=l&&mouse[0]<=r&&mouse[1]>=t&&mouse[1]<=b,items=[],target,markers=[];
  if(focus){target=c.ix(mouse[0]);g.strokeStyle='#93a4b7';g.setLineDash([4,3]);line(mouse[0],t,mouse[0],b);g.setLineDash([])}
- for(let {r:run,line:data} of series){
- g.strokeStyle=g.fillStyle=run.color;g.lineWidth=2;g.lineJoin='round';g.beginPath();let near,last,move=true,low,high;
+ const selected=!c.comparison&&highlight&&series.find(s=>s.r.id===highlight);
+ const ordered=selected?[...series.filter(s=>s!==selected),selected]:series;
+ for(let {r:run,line:data} of ordered){
+ const color=selected&&run.id!==highlight?dimRunColor(run.color):run.color;
+ g.strokeStyle=g.fillStyle=color;g.lineWidth=2;g.lineJoin='round';g.beginPath();let near,last,move=true,low,high;
  for(let p of data){let x=tx(p.x),y=ty(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){move=true;continue}
  if(move)g.moveTo(X(x),Y(y));else g.lineTo(X(x),Y(y));move=false;last=p;
  if(focus&&(!near||Math.abs(x-target)<Math.abs(tx(near.x)-target)))near=p;
@@ -1325,7 +1366,7 @@ function draw(c,mouse=c.touchFocus){
  if(!last)continue;
  g.stroke();let p=near||last;g.beginPath();g.arc(X(tx(p.x)),Y(ty(p.y)),focus?4:3,0,Math.PI*2);g.fill();
  if(focus)items.push({dist:Math.abs(mouse[1]-Y(ty(p.y))),html:'<i style="background:'+run.color+'"></i>'+esc(run.name)+' · '+esc(run.user)+' / '+esc(run.host)+'<br>'+xTitle+' '+fmt(p.x/unit)+'　<b>'+fmt(p.y)+'</b>'});
- for(let [point,on,sign] of [[high,cfg.max,'↑'],[low,cfg.min,'↓']])if(on)markers.push([X(tx(point.x)),Y(ty(point.y)),run.color,sign+fmt(point.y)])
+ for(let [point,on,sign] of [[high,cfg.max,'↑'],[low,cfg.min,'↓']])if(on)markers.push([X(tx(point.x)),Y(ty(point.y)),color,sign+fmt(point.y)])
  }
  g.restore();paintReferences(c,g,l,t,r,b,X,Y,css);let occupied=[];
  for(let [x,y,color,title] of markers){

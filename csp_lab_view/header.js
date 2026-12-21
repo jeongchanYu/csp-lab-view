@@ -119,7 +119,6 @@ window.addEventListener('storage',e=>{
  if(e.key==='sound'){
   if(localStorage.sound==='off')pendingTone=false;
   if($('sound'))$('sound').checked=localStorage.sound!=='off';
-  if($('testSound'))$('testSound').disabled=localStorage.sound==='off'
  }
  if(e.key==='noticeScope'){
   if($('noticeList'))hideMenu();
@@ -141,14 +140,12 @@ $('bell').onclick=async()=>{
  const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
  const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
  const picker='<label>학습 알림 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
- showMenu($('bell'),'<div class="row"><b class="grow">알림</b><button id="readAll" type="button" disabled>모두 읽음</button><button type="button" id="testSound" title="알림 소리 테스트">소리 테스트</button><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+'<div id="noticeList"></div>');
+ showMenu($('bell'),'<div class="row"><b class="grow">알림</b><button id="readAll" type="button" disabled>모두 읽음</button><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+'<div id="noticeList"></div>');
  $('readAll').onclick=()=>{markNoticesRead(notices);renderNoticeList()};
  $('noticeList').onclick=e=>{
   const link=e.target.closest('[data-notice]');
   if(link)markNoticesRead(notices.filter(n=>n.id===Number(link.dataset.notice)))
  };
- $('testSound').disabled=localStorage.sound==='off';
- $('testSound').onclick=()=>{unlock();chime()};
  const select=$('noticeScope');
  if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
  select.value=scope;
@@ -159,7 +156,7 @@ $('bell').onclick=async()=>{
   $('noticeList').textContent='불러오는 중…';
   return checkNotices()
  };
- $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';$('testSound').disabled=!e.target.checked;unlock();chime()};
+ $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};
  if(scope!==loadedScope||lastNotice===null)await checkNotices();else renderNoticeList()
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);window.dispatchEvent(new Event('appearance'))}

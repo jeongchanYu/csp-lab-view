@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.13.2-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.13.3-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -484,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.2",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.3",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -575,8 +575,15 @@ class Handler(BaseHTTPRequestHandler):
             project = name(parse_qs(url.query)["project"][0])
             extra=[["metadata",r,dict(note=n,tags=json.loads(t),locked=bool(l))] for r,n,t,l in db.execute(
                 "SELECT run,note,tags,locked FROM run_meta WHERE project=? AND (note!='' OR tags!='[]' OR locked=1)",(project,))]
-            return self.reply(extra+[[k, i, json.loads(v)] for k,i,v in db.execute(
-                "SELECT kind,item,value FROM prefs WHERE project=?", (project,))])
+            prefs = [[k, i, json.loads(v)] for k,i,v in db.execute(
+                "SELECT kind,item,value FROM prefs WHERE project=?", (project,))]
+            for kind, _, value in prefs:
+                if kind == "sampleHidden":
+                    hidden = {tuple(row) for row in value}
+                    samples = (json.loads(r) for r, in db.execute(
+                        "SELECT run FROM owners WHERE project=? AND source='sample'", (project,)))
+                    extra.append(["sampleVisible", "", [row for row in samples if tuple(row) not in hidden]])
+            return self.reply(extra + prefs)
         if post and path in ("/api/code","/api/upload-code"):
             pair = (name(d["project"]), json.dumps([name(d[k]) for k in ("run","user","host")]))
             upload = path=="/api/upload-code"

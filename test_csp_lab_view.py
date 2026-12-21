@@ -263,6 +263,8 @@ def exercise(url):
     from urllib.parse import quote
     prefs = request("prefs?project="+quote("100 Runs - 샘플"))[0]
     assert len(next(v for k,i,v in prefs if k=="sampleHidden"))==96
+    shown = next(v for k,i,v in prefs if k=="sampleVisible")
+    assert sorted(row[0][-3:] for row in shown) == ["097","098","099","100"]
     assert "minsu" in request("notice-users")[0]
     demo = dict(project="100 Runs - 샘플",run="ResNet-50 · 001",user="minsu",host="gpu-01")
     assert "results/metrics.csv" in request("code",demo)[0]

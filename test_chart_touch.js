@@ -79,3 +79,21 @@ assert.equal(y.value,40);assert.equal(saves,1);
 fire('start',[90,100]);fire('move',[90,125]);fire('cancel');
 assert.equal(y.value,40);assert.equal(saves,1);
 console.log('Reference lines and touch dragging passed');
+
+// Automatic visibility is independent of pin changes and explicit eye overrides.
+ctx.sampleVisible=new Set(['demo']);
+vm.runInContext(html.slice(html.indexOf('function chartVisible('),html.indexOf('function hoverRun(')),ctx);
+const model={id:'run',state:'실행 중'};
+assert.equal(ctx.chartVisible(model),true);
+for(const state of ['완료','실패','중단']){
+ model.state=state;
+ assert.equal(ctx.chartVisible(model,{pin:true}),false);
+ assert.equal(ctx.chartVisible(model,{hidden:false}),true);
+ assert.equal(ctx.chartVisible({id:'demo',state}),true);
+ assert.equal(ctx.chartVisible({id:'demo',state},{hidden:true}),false);
+}
+assert.equal(ctx.chartVisible({id:'run',state:'실행 중'},{hidden:true}),false);
+assert.deepEqual([...ctx.plotPoint(c.a,-100,400)],[48,162]);
+assert.deepEqual([...ctx.plotPoint(c.a,500,-200)],[185,10]);
+assert.deepEqual([...ctx.plotPoint(c.a,105,75)],[105,75]);
+console.log('Automatic run visibility and chart drag limits passed');
