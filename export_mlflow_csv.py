@@ -3,6 +3,7 @@
 아래 설정을 수정하고 python export_mlflow_csv.py 실행. 추가 패키지 불필요.
 서버에서는 실험 조회, 런 검색, 지표 이력 조회만 수행합니다.
 """
+import base64
 import csv
 import json
 import os
@@ -33,10 +34,22 @@ def query(endpoint, **params):
         req = Request(url + "?" + urlencode(params))
     else:
         raise ValueError(endpoint)
+    # MLflow Basic 인증은 사용자명과 비밀번호가 모두 필요합니다.
+    username = os.getenv("MLFLOW_TRACKING_USERNAME")
+    password = os.getenv("MLFLOW_TRACKING_PASSWORD")
+    if username or password:
+        if not username or not password:
+            raise RuntimeError("MLFLOW_TRACKING_USERNAME과 MLFLOW_TRACKING_PASSWORD를 모두 설정하세요.")
+        credentials = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+        req.add_unredirected_header("Authorization", "Basic " + credentials)
     try:
         with urlopen(req, timeout=TIMEOUT) as response:
             return json.load(response)
     except HTTPError as exc:
+        if exc.code == 401:
+            raise RuntimeError("HTTP 401 인증 실패. MLFLOW_TRACKING_USERNAME과 MLFLOW_TRACKING_PASSWORD를 확인하세요.") from exc
+        if exc.code == 403:
+            raise RuntimeError("HTTP 403 접근 거부. MLflow 실험 및 런 조회 권한을 확인하세요.") from exc
         raise RuntimeError(f"{endpoint} HTTP {exc.code} {exc.read(500).decode(errors='replace')}") from exc
 
 
