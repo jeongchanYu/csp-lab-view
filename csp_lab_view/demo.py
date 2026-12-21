@@ -16,22 +16,25 @@ def metrics(epoch, speed):
 """
 
 
-def seed(db, palette, large=False):
-    flag = "demo100" if large else "demo"
+PROJECT = "100 Runs - 샘플"
+
+
+def seed(db, palette):
+    flag = "demo100"
     if db.execute("SELECT 1 FROM flags WHERE key=?", (flag,)).fetchone():
         return
     db.execute("BEGIN IMMEDIATE")
     if not db.execute("INSERT OR IGNORE INTO flags VALUES(?)", (flag,)).rowcount:
         return
-    p = "100 Runs · 샘플" if large else "Vision Models"
+    p = PROJECT
     if not db.execute("INSERT OR IGNORE INTO projects VALUES(?)", (p,)).rowcount:
         return
     now = int(time.time()*1000)
     db.execute("INSERT INTO profile(project,used,icon,color) VALUES(?,0,3,'#a63451')",(p,))
     models = ["ResNet-50","EfficientNet-B0","ViT-B16","MobileNet-V3"]
-    for index in range(100 if large else 4):
+    for index in range(100):
         j = index % 4
-        model = models[j] + (f" · {index+1:03}" if large else "")
+        model = models[j] + f" · {index+1:03}"
         user, host = ["minsu", "jiwon","hyun","jiwon"][j], f"gpu-0{j+1}"
         run = json.dumps([model,user,host])
         speed = [24,17,32,42][j] + index*0.19
@@ -42,7 +45,7 @@ def seed(db, palette, large=False):
         db.execute("INSERT INTO prefs VALUES(?,'color',?,?)",(p,run,json.dumps(palette[index%len(palette)])))
         files = {"train.py":SOURCE, "config.json":json.dumps(params,indent=2)}
         csv = ["epoch,train/loss,test/loss,train/accuracy,test/accuracy"]
-        for i in range(0,101,5 if large else 1):
+        for i in range(0,101,5):
             a = math.exp(-i/speed)
             m = {"train/loss":a+.04, "test/loss":a+.11+.02*math.sin(i/3),
                  "train/accuracy":.98-.6*a, "test/accuracy":.94-.62*a}

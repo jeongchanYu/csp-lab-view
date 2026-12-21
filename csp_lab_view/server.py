@@ -372,10 +372,26 @@ class Handler(BaseHTTPRequestHandler):
             db.commit()
             return self.reply({}, cookie="-")
         if post and path == "/api/demo":
-            from .demo import seed
+            from .demo import PROJECT, seed
             seed(db, PALETTE)
             db.commit()
-            seed(db, PALETTE, large=True)
+            if not db.execute("SELECT 1 FROM flags WHERE key='sampleLayout2'").fetchone():
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("INSERT OR IGNORE INTO flags VALUES('sampleLayout2')").rowcount:
+                    def is_sample(p):
+                        sources = {r[0] for r in db.execute("SELECT source FROM owners WHERE project=?", (p,))}
+                        return "sample" in sources and sources <= {"sample", "deleted"}
+
+                    if is_sample("Vision Models"):
+                        remove_project(db, "Vision Models")
+                    old = "100 Runs · 샘플"
+                    if is_sample(old) and not db.execute("SELECT 1 FROM projects WHERE name=?", (PROJECT,)).fetchone():
+                        rename(db, old, dict(action="renameProject", newName=PROJECT))
+                    if is_sample(PROJECT):
+                        hidden = db.execute("""SELECT c.run FROM created c JOIN owners o USING(project,run)
+                            WHERE c.project=? AND o.source='sample' ORDER BY c.stamp DESC LIMIT -1 OFFSET 4""", (PROJECT,))
+                        db.execute("INSERT OR REPLACE INTO prefs VALUES(?,'sampleHidden','',?)",
+                                   (PROJECT, json.dumps([json.loads(row[0]) for row in hidden])))
             db.commit()
             return self.reply({})
         if post and path == "/api/remove-projects":
@@ -387,6 +403,9 @@ class Handler(BaseHTTPRequestHandler):
                 remove_project(db,name(target))
             db.commit()
             return self.reply({})
+        if not post and path == "/api/notice-users":
+            return self.reply([row[0] for row in db.execute(
+                "SELECT DISTINCT json_extract(run,'$[1]') FROM owners WHERE source!='deleted' ORDER BY 1")])
         if not post and path == "/api/notices":
             now=int(time.time()*1000)
             if db.execute("SELECT 1 FROM latest WHERE status='running' AND stamp<? LIMIT 1",(now-75000,)).fetchone():

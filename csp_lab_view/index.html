@@ -307,7 +307,7 @@ function showCatalog(){
  projectButton();
  $('cards').innerHTML=filteredProjects().map(p=>{
  let i=catalog.indexOf(p);
- return '<div class="projectLine"><input type="checkbox" aria-label="'+esc(p.name)+' 선택" '+(marked.has(p.name)?'checked':'')+' onchange="markOne('+i+',this.checked)"><a href="'+esc(routeURL(p.name))+'"><span class="symbol" style="color:'+p.color+'">'+icon(symbols[p.icon])+'</span><b>'+esc(p.name)+'</b><span class="mut">런 '+p.count+'개</span><span class="mut">'+(p.used?new Date(p.used).toLocaleString('ko-KR'):['Vision Models','100 Runs · 샘플'].includes(p.name)?'샘플 프로젝트':'이전 기록')+'</span></a><button class="icon" title="이름, 아이콘 및 색상 수정" onclick="projectForm('+i+')">'+icon('edit')+'</button><button class="icon" title="프로젝트 삭제" onclick="removeProjects([catalog['+i+']])">'+icon('trash')+'</button></div>'
+ return '<div class="projectLine"><input type="checkbox" aria-label="'+esc(p.name)+' 선택" '+(marked.has(p.name)?'checked':'')+' onchange="markOne('+i+',this.checked)"><a href="'+esc(routeURL(p.name))+'"><span class="symbol" style="color:'+p.color+'">'+icon(symbols[p.icon])+'</span><b>'+esc(p.name)+'</b><span class="mut">런 '+p.count+'개</span><span class="mut">'+(p.used?new Date(p.used).toLocaleString('ko-KR'):p.name==='100 Runs - 샘플'?'샘플 프로젝트':'이전 기록')+'</span></a><button class="icon" title="이름, 아이콘 및 색상 수정" onclick="projectForm('+i+')">'+icon('edit')+'</button><button class="icon" title="프로젝트 삭제" onclick="removeProjects([catalog['+i+']])">'+icon('trash')+'</button></div>'
  }).join('')||'<p style="padding:30px">표시할 프로젝트가 없습니다.</p>';markProjects()
 }
 function markOne(i,b){let p=catalog[i].name;if(b)marked.add(p);else marked.delete(p);markProjects()}
@@ -368,9 +368,11 @@ async function readPrefs(v){
  let changed=next.size!==prefs.size||[...next].some(([k,v])=>JSON.stringify(prefs.get(k))!==JSON.stringify(v));
  if(!changed)return;
 
+ sampleHidden=new Set((next.get("sampleHidden:")||[]).map(row=>JSON.stringify(row)));
  prefs=next;render()
 }
-function clearPage(){if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='';prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
+let sampleHidden=new Set();
+function clearPage(){sampleHidden.clear();if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='';prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function choose(p){
@@ -380,7 +382,7 @@ async function choose(p){
 window.onunhandledrejection=e=>{if($('login').hidden)alert(e.reason.message)};
 function event(d){
  let id=JSON.stringify([d.run,d.user,d.host]);if(d.deleted){runs.delete(id);return}let r=runs.get(id);
- if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],active:!localState()[id]?.hidden,pin:!!localState()[id]?.pin,points:[]};runs.set(id,r)}
+ if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],active:!(localState()[id]?.hidden??sampleHidden.has(id)),pin:!!localState()[id]?.pin,points:[]};runs.set(id,r)}
  Object.assign(r,{created:d.created||r.created||d.time,params:d.params||{},time:d.time,host:d.host,user:d.user,status:d.status});
  if(Object.keys(d.metrics).length){let last=r.points.at(-1);let point={...d,time:d.pointTime??d.time};if(!last||last.step<d.step)r.points.push(point);else{let i=r.points.findIndex(p=>p.step>=d.step);r.points.splice(i,+(r.points[i].step===d.step),point)}}
 }
@@ -688,10 +690,20 @@ function chime(){
 function unlock(){if(localStorage.sound!=='off'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
 document.addEventListener('click',unlock);
 function bell(){let n=notices.filter(o=>o.id>+(localStorage.readNotice||0)).length;$('bell').innerHTML=icon('bell')+(n?'<b>'+n+'</b>':'');$('bell').title='읽지 않은 알림 '+n+'개'}
-async function checkNotices(){notices=await api('notices');let n=notices[0]?.id||0;if(lastNotice!==null&&n>lastNotice)chime();lastNotice=n;bell()}
+async function checkNotices(){notices=await api('notices');let n=notices[0]?.id||0;if(lastNotice!==null&&notices.some(o=>o.id>lastNotice&&audible(o)))chime();lastNotice=n;bell()}
 bell();
-$('bell').onclick=()=>{
- showMenu($('bell'),'<div class="row"><b class="grow">학습 알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+(notices.map(n=>'<a class="notice" href="'+esc(routeURL(n.project,JSON.stringify(n.run)))+'" onclick="hideMenu()"><div>'+(n.id>+(localStorage.readNotice||0)?'● ':'')+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+new Date(n.time).toLocaleString()+'</small></div></a>').join('')||'<p>아직 종료된 학습이 없습니다.</p>'));
+function audible(o){
+ const scope=localStorage.noticeScope;
+ return !scope||scope==='project:'+o.project||scope==='user:'+o.run[1]
+}
+$('bell').onclick=async()=>{
+ const users=await api('notice-users'),scope=localStorage.noticeScope||'';
+ const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
+ const picker='<label>알림 소리 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
+ showMenu($('bell'),'<div class="row"><b class="grow">학습 알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+(notices.map(n=>'<a class="notice" href="'+esc(routeURL(n.project,JSON.stringify(n.run)))+'" onclick="hideMenu()"><div>'+(n.id>+(localStorage.readNotice||0)?'● ':'')+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+new Date(n.time).toLocaleString()+'</small></div></a>').join('')||'<p>아직 종료된 학습이 없습니다.</p>'));
+ const select=$('noticeScope');
+ if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
+ select.value=scope;select.onchange=()=>{localStorage.noticeScope=select.value};
  $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};localStorage.readNotice=lastNotice||0;bell()
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);for(let c of charts.values())draw(c)}

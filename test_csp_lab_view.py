@@ -238,11 +238,16 @@ def exercise(url):
         assert after[0][1]["time"]==events[0][1]["time"]
     request("demo",{})
     assert any(p["count"]==100 for p in request("catalog")[0])
-    demo = dict(project="Vision Models",run="ResNet-50",user="minsu",host="gpu-01")
+    assert "Vision Models" not in request("projects")[0]
+    from urllib.parse import quote
+    prefs = request("prefs?project="+quote("100 Runs - 샘플"))[0]
+    assert len(next(v for k,i,v in prefs if k=="sampleHidden"))==96
+    assert "minsu" in request("notice-users")[0]
+    demo = dict(project="100 Runs - 샘플",run="ResNet-50 · 001",user="minsu",host="gpu-01")
     assert "results/metrics.csv" in request("code",demo)[0]
     request("preference",dict(**demo,kind="overlay",value={"test/loss":"#123abc"}))
     request("preference",dict(**demo,kind="widgetMax",item="train/loss",value=[323,204]))
-    request("remove-projects",dict(projects=["Vision Models","processes","renamed","100 Runs · 샘플"]))
+    request("remove-projects",dict(projects=["processes","renamed","100 Runs - 샘플"]))
     request("demo",{})
     assert request("projects")[0]==["other"]
     request("logout", {})
