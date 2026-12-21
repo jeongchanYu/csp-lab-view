@@ -267,7 +267,7 @@ $('connect').onclick=()=>{
 Object.assign(paths,{moon:'M21 14A9 9 0 0 1 10 3A9 9 0 1 0 21 14Z',sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',filter:'M3 5H21L14 13V19L10 21V13Z',edit:'M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10',sliders:'M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M10 4V8M17 10V14M8 16V20',grip:'M8 5H9M15 5H16M8 12H9M15 12H16M8 19H9M15 19H16',cube:'M12 2L22 7V17L12 22L2 17V7ZM2 7L12 12L22 7M12 12V22',activity:'M2 12H7L10 3L14 21L17 12H22',flask:'M8 3H16M10 3V9L3 20Q3 21 5 21H19Q21 21 21 20L14 9V3M7 14H17',chart:'M3 3V21H22M7 16L12 10L15 13L21 5',star:'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',trash:'M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'});
 paths.blind=paths.eye+'M3 3L21 21';
 const symbols=['folder','flask','activity','chart','cube','star','code','two'];
-let catalog=[],prefs=new Map(),sortKey='',direction=1,filters=new Map(),saving=Promise.resolve(),serial=0;
+let catalog=[],prefs=new Map(),sortKey='created',direction=-1,filters=new Map(),saving=Promise.resolve(),serial=0;
 Object.assign(paths,{
 heart:'M12 21L3 12A5 5 0 0 1 12 6A5 5 0 0 1 21 12Z',
 lens:'M2 5H7L9 2H15L17 5H22V21H2ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13',
@@ -372,7 +372,7 @@ async function readPrefs(v){
  prefs=next;render()
 }
 let sampleHidden=new Set();
-function clearPage(){sampleHidden.clear();if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='';prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
+function clearPage(){sampleHidden.clear();if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function choose(p){
@@ -447,7 +447,7 @@ th.ondragstart=e=>{from=i;e.dataTransfer.setData('text/plain',keys[i]);resizing=
  editRun(r,k)
  }
 }
-function sortBy(i){direction=sortKey===fields[i]?-direction:1;sortKey=fields[i];list()}
+function sortBy(i){direction=sortKey===fields[i]?-direction:1;sortKey=fields[i];pageIndex=0;list()}
 function filterBy(i){
  let k=fields[i],prev=filters.get(k)||['포함',''];
  modal(esc(label(k))+' 필터','<form id="ff"><div class="row"><select id="op"><option>포함</option><option>=</option><option>&gt;</option><option>&lt;</option></select><input id="filterText" list="vals" placeholder="값 입력" value="'+esc(prev[1])+'"></div><datalist id="vals">'+[...new Set([...runs.values()].map(r=>val(r,k)))].slice(0,200).map(a=>'<option value="'+esc(a)+'">').join('')+'</datalist><p>빈 값으로 적용하면 필터를 해제합니다.</p><button class="main">적용</button></form>');
@@ -551,7 +551,7 @@ function editRun(r,focus='name'){
  params[k]=t==='string'?v:t==='number'?+v:v.toLowerCase()==='true'
  }
  await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){history.replaceState(null,'',routeURL(project,id));location.reload();return}
- $('editor').close();let search=$('query').value,filtersNow=new Map(filters),sort=sortKey,pg=pageIndex;await refresh();await choose(project);$('query').value=search;filters=filtersNow;sortKey=sort;pageIndex=pg;render()
+ $('editor').close();let search=$('query').value,filtersNow=new Map(filters),sort=sortKey,dir=direction,pg=pageIndex;await refresh();await choose(project);$('query').value=search;filters=filtersNow;sortKey=sort;direction=dir;pageIndex=pg;render()
  }
  };
 function statsRows(r){
