@@ -1,0 +1,71 @@
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const paths={code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',folder:'M3 6Q3 4 5 4H10L13 7H20Q22 7 22 9V18Q22 20 20 20H5Q3 20 3 18Z',plus:'M5 12H19M12 5V19',exit:'M10 4H4V20H10M9 12H22L17 7M22 12L17 17',search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10M16 16L22 22',sort:'M4 5H16M4 10H13M4 15H10M18 9V21L14 17M18 21L22 17',reset:'M4 10A8 8 0 1 1 5 17M4 4V10H10',expand:'M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15',download:'M4 16V21H20V16M12 3V16L7 11M12 16L17 11',close:'M5 5L19 19M5 19L19 5',one:'M3 4H21V20H3Z',two:'M3 4H10V20H3ZM14 4H21V20H14Z',three:'M3 4H7V20H3ZM10 4H14V20H10ZM17 4H21V20H17Z'};
+function icon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
+const adminPage=!!document.querySelector('header[data-admin]');
+document.querySelector('header').innerHTML='<div class="brand"></div><a id="adminLink" class="headerLink" href="/admin" hidden><i data-i="settings"></i>관리</a><div class="sep"></div><a href="/" id="adminBack" class="headerLink" hidden><i data-i="folder"></i>프로젝트 목록</a><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button>';
+$('adminBack').hidden=!adminPage;
+paths.settings='M9 3H15L16 6L19 7L22 11L20 14L20 17L16 20L13 19L10 21L6 19L5 16L2 14L3 9L6 8Z M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12';
+for(let el of document.querySelectorAll('[data-i]'))el.innerHTML=icon(el.dataset.i);
+for(let el of document.querySelectorAll('.brand')){el.innerHTML='<a href="" class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect x="0.5" y="0.5" width="35" height="35" rx="8" stroke="#dedee4" fill="white"/><g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8"><path d="M4 18H32" stroke="#da3045"/><path d="M11 6L25 30" stroke="#2876dd"/><path d="M11 30L25 6" stroke="#15a16b"/></g></svg><span>CSP Lab View</span></a>';el.firstChild.onclick=e=>{el.firstChild.href=location.href;if(!e.ctrlKey&&!e.metaKey){e.preventDefault();location.reload()}}}
+paths.pin='M8 3H16L15 11L19 15H5L9 11ZM12 15V22';paths.bell='M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3ZM10 21H14';
+Object.assign(paths,{moon:'M21 14A9 9 0 0 1 10 3A9 9 0 1 0 21 14Z',sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',filter:'M3 5H21L14 13V19L10 21V13Z',edit:'M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10',sliders:'M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M10 4V8M17 10V14M8 16V20',grip:'M8 5H9M15 5H16M8 12H9M15 12H16M8 19H9M15 19H16',cube:'M12 2L22 7V17L12 22L2 17V7ZM2 7L12 12L22 7M12 12V22',activity:'M2 12H7L10 3L14 21L17 12H22',flask:'M8 3H16M10 3V9L3 20Q3 21 5 21H19Q21 21 21 20L14 9V3M7 14H17',chart:'M3 3V21H22M7 16L12 10L15 13L21 5',star:'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',trash:'M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'});
+const routeURL=(p,id)=>'#/projects'+(p?'?'+new URLSearchParams({project:p,...(id?{run:id}:{})}):'');
+const menu=$('miniMenu');
+function showMenu(anchor,content){
+ hideMenu();(anchor.closest('dialog')||document.body).append(menu);menu.innerHTML=content;menu.showPopover();let b=anchor.getBoundingClientRect();
+ menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,b.right-menu.offsetWidth))+'px';
+ menu.style.top=(b.bottom+menu.offsetHeight+8<innerHeight?b.bottom+4:Math.max(4,b.top-menu.offsetHeight-4))+'px'
+}
+function hideMenu(){if(menu.matches(':popover-open'))menu.hidePopover()}
+window.addEventListener('scroll',hideMenu);window.addEventListener('resize',hideMenu);
+function theme(dark){
+ document.body.classList.toggle('dark',dark);localStorage.theme=dark?'dark':'light';
+ $('theme').innerHTML=icon(dark?'sun':'moon')+(dark?'화이트 모드':'다크 모드');$('theme').title=dark?'화이트 모드':'다크 모드';window.dispatchEvent(new Event('appearance'))
+}
+theme(localStorage.theme==='dark');$('theme').onclick=()=>theme(!document.body.classList.contains('dark'));
+let notices=[],lastNotice=null,sound;
+function chime(){
+ if(localStorage.sound==='off'||!sound)return;
+ let tone=sound.createOscillator(),vol=sound.createGain();tone.connect(vol).connect(sound.destination);tone.frequency.value=720;vol.gain.value=.08;vol.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.45);tone.start();tone.stop(sound.currentTime+.46)
+}
+function unlock(){if(localStorage.sound!=='off'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
+document.addEventListener('click',unlock);
+function bell(){let n=notices.filter(o=>o.id>+(localStorage.readNotice||0)).length;$('bell').innerHTML=icon('bell')+(n?'<b>'+n+'</b>':'');$('bell').title='읽지 않은 알림 '+n+'개'}
+async function checkNotices(){notices=await headerApi('notices');let n=notices[0]?.id||0;if(lastNotice!==null&&notices.some(o=>o.id>lastNotice&&audible(o)))chime();lastNotice=n;bell()}
+bell();
+function audible(o){
+ if(o.security)return true;
+ const scope=localStorage.noticeScope;
+ return !scope||scope==='project:'+o.project||scope==='user:'+o.run[1]
+}
+$('bell').onclick=async()=>{
+ const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
+ const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
+ const picker='<label>학습 알림 소리 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
+ function noticeLink(n){
+  const dot=n.id>+(localStorage.readNotice||0)?'● ':'',time=new Date(n.time).toLocaleString();
+  if(n.security){
+   const label={login_failures:'로그인 연속 실패',auto_block:'로그인 자동 차단',rate:'분당 요청 한도 초과'}[n.status];
+   const url=n.status==='login_failures'?'/admin#audit':'/admin#security';
+   return '<a class="notice" href="'+url+'" onclick="hideMenu()"><div><strong>'+dot+'보안 · '+label+'</strong><br><small>'+esc(n.ip)+' · '+n.count+'회 · '+time+'</small></div></a>'
+  }
+  const url=(adminPage?'/':'')+routeURL(n.project,JSON.stringify(n.run));
+  return '<a class="notice" href="'+esc(url)+'" onclick="hideMenu()"><div>'+dot+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+time+'</small></div></a>'
+ }
+ showMenu($('bell'),'<div class="row"><b class="grow">알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+(notices.map(noticeLink).join('')||'<p>새 알림이 없습니다.</p>'));
+ const select=$('noticeScope');
+ if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
+ select.value=scope;select.onchange=()=>{localStorage.noticeScope=select.value};
+ $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};localStorage.readNotice=lastNotice||0;bell()
+};
+function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);window.dispatchEvent(new Event('appearance'))}
+font(+localStorage.font||100);
+$('fontSize').onclick=()=>showMenu($('fontSize'),[85,90,100,110,120,135,150].map(n=>'<button onclick="font('+n+');hideMenu()">'+(localStorage.font==n?'✓ ':'')+'글자 '+n+'%</button>').join(''));
+
+async function headerApi(path,post=false){
+ const res=await fetch('/api/'+path,post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{});
+ if(res.status===401){location.replace(adminPage?'/#admin':'/');throw Error('로그인이 필요합니다.')}
+ if(!res.ok)throw Error('요청 실패 ('+res.status+')');
+ return res.json()
+}
+$('logout').onclick=async()=>{await headerApi('logout',true);location.replace('/')};

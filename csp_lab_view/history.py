@@ -18,7 +18,7 @@ def setup(db):
         return
     rows = db.execute("""SELECT o.project,o.run,c.stamp,l.status,l.stamp
         FROM owners o JOIN created c USING(project,run) LEFT JOIN latest l USING(project,run)
-        WHERE o.source NOT IN ('sample','deleted')""")
+        WHERE o.source NOT IN ('sample','deleted') AND o.source NOT LIKE 'ui:%'""")
     for project, run, first, status, last in rows:
         if last is None or status=="stopped":
             row = db.execute("""SELECT payload FROM events WHERE project=? AND run=?
@@ -88,7 +88,7 @@ def reset(db):
         db.execute(f"DELETE FROM {table}")
     now = int(time.time()*1000)
     for p,r in db.execute("""SELECT project,run FROM latest JOIN owners USING(project,run)
-            WHERE status='running' AND stamp>=? AND source NOT IN ('deleted','sample')""",(now-75000,)):
+            WHERE status='running' AND stamp>=? AND source NOT IN ('deleted','sample') AND source NOT LIKE 'ui:%'""",(now-75000,)):
         create(db,(p,r),now,now,"running")
 
 

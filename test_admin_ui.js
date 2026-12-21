@@ -8,9 +8,13 @@ const document = {
     if (!nodes.has(id)) nodes.set(id, {value:'',children:[]});
     return nodes.get(id);
   },
-  body:{classList:{toggle(){}}}, documentElement:{style:{}}, querySelectorAll:()=>[]
+  body:{classList:{toggle(){}}}, documentElement:{style:{setProperty(){}}}, querySelectorAll:()=>[]
 };
-const context = vm.createContext({document,window:{},localStorage:{},setInterval(){}});
+document.querySelector=()=>({hidden:false});
+document.addEventListener=()=>{};
+document.body.classList.contains=()=>false;
+const context = vm.createContext({document,window:{addEventListener(){},dispatchEvent(){}},Event,localStorage:{},setInterval(){}});
+vm.runInContext(fs.readFileSync('csp_lab_view/header.js','utf8'),context);
 const script = fs.readFileSync('csp_lab_view/admin.html','utf8').split('<script>')[1].split('</script>')[0];
 vm.runInContext(script,context);
 const run = source=>vm.runInContext(source,context);

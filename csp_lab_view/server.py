@@ -1,5 +1,6 @@
 """CSP Lab View - Python 3.10+, standard library only."""
 import base64
+import csv
 import getpass
 import hashlib
 import json
@@ -18,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.10.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.10.1-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -123,6 +124,28 @@ def validate(d):
             raise ValueError
     return dict(begin=d.get("begin") is True, run=name(d["run"]), user=name(d.get("user", "-")), host=name(d.get("host", "-")), status=status, params=params,
                 step=step, metrics=metrics, time=int(time.time()*1000))
+
+
+def validate_files(files):
+    if not isinstance(files,dict) or len(files)>2048:
+        raise ValueError
+    total = 0
+    for filename, content in files.items():
+        if (len(filename.split("/"))>100 or not filename.isprintable() or len(filename)>1024 or "\\" in filename
+                or any(s in ("", ".", "..") for s in filename.split("/"))):
+            raise ValueError
+        if isinstance(content,str):
+            total += len(content.encode())
+        elif isinstance(content,dict) and set(content)=={"base64"}:
+            total += len(base64.b64decode(content["base64"], validate=True))
+        else:
+            raise ValueError
+    if total > 12*1024*1024:
+        raise ValueError
+    for filename in files:
+        parts = filename.split("/")
+        if any("/".join(parts[:i]) in files for i in range(1,len(parts))):
+            raise ValueError
 
 
 def color(value):
@@ -295,8 +318,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        if hasattr(self,"blocked"):
-            self.send_header("X-Blocked-Count", str(self.blocked))
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         cookie = cookie or getattr(self, "renew", None)
@@ -312,6 +333,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(page.encode(), mime="text/html")
         if self.path == "/packages/"+WHEEL and getattr(self.server,"wheel",None):
             return self.reply(self.server.wheel, mime="application/octet-stream")
+        if self.path in ("/header.js","/header.css","/manual.js"):
+            return self.reply((ROOT/self.path[1:]).read_bytes(),mime="text/javascript" if self.path.endswith(".js") else "text/css")
         if self.path in ("/admin","/admin/"):
             return self.reply((ROOT/"admin.html").read_bytes(),mime="text/html")
         if self.path == "/":
@@ -336,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
         post = self.command == "POST"
         ip = self.client_address[0]
         agent = self.headers.get("User-Agent","")[:180]
-        login = {"/api/login":"web","/api/training-session":"python","/api/admin/login":"admin"}.get(path)
+        login = {"/api/login":"web","/api/training-session":"python"}.get(path)
         if not admin.allow(db,ip):
             if post and login:
                 admin.audit(db,ip,login,agent,"blocked")
@@ -344,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({},429)
         if post:
             size = int(self.headers.get("Content-Length", "0"))
-            limit = 20 * 1024 * 1024 if path == "/api/log" else 4194304
+            limit = 20 * 1024 * 1024 if path in ("/api/log","/api/upload-code") else 4194304
             if not 0 < size <= limit or self.headers.get_content_type() != "application/json":
                 raise ValueError
             d = json.loads(self.rfile.read(size))
@@ -353,9 +376,6 @@ class Handler(BaseHTTPRequestHandler):
         cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
         sid = cookie.value if cookie else ""
         if post and login:
-            if login=="admin" and not db.execute(
-                    "SELECT 1 FROM sessions WHERE id=? AND (expires=0 OR expires>?)",(sid,time.time())).fetchone():
-                return self.reply({},401)
             credentials = db.execute("SELECT salt,verifier FROM settings").fetchone()
             status = admin.verify(db,ip,login,agent,d.get("password"),
                 lambda pw: secrets.compare_digest(digest(pw,credentials[0]),credentials[1]))
@@ -364,11 +384,6 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("BEGIN IMMEDIATE")
             if credentials!=db.execute("SELECT salt,verifier FROM settings").fetchone():
                 return self.reply({},401)
-            if login=="admin":
-                token = secrets.token_urlsafe(32)
-                db.execute("INSERT INTO grants VALUES(?,?,?)",(admin.key(token),admin.key(sid),time.time()+900))
-                db.commit()
-                return self.reply({"token":token})
             sid = secrets.token_urlsafe(32)
             if path == "/api/training-session":
                 db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
@@ -395,8 +410,6 @@ class Handler(BaseHTTPRequestHandler):
         admin.device(db,self.headers["Authorization"][7:] if writer else sid,
                      "python" if writer else "web",ip,agent)
         if post and path=="/api/admin":
-            if not admin.authorized(db,sid,self.headers.get("X-Admin","")):
-                return self.reply({},403)
             action=d["action"]
             if action=="snapshot":
                 start,end=int(d["start"]),int(d["end"])
@@ -406,7 +419,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.10.0",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.10.1",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -424,15 +437,11 @@ class Handler(BaseHTTPRequestHandler):
                 new_salt=secrets.token_bytes(16)
                 db.execute("UPDATE settings SET salt=?,verifier=?",(new_salt,digest(pw,new_salt)))
                 admin.revoke(db,sid,"others")
-                db.execute("DELETE FROM grants")
-            elif action=="lock":
-                db.execute("DELETE FROM grants WHERE device=?",(admin.key(sid),))
             else:
                 admin.change(db,d,ip,sid)
             db.commit()
             return self.reply({})
         if post and path == "/api/logout":
-            db.execute("DELETE FROM grants WHERE device=?",(admin.key(sid),))
             db.execute("DELETE FROM sessions WHERE id=?", (sid,))
             db.commit()
             return self.reply({}, cookie="-")
@@ -473,13 +482,13 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT DISTINCT json_extract(run,'$[1]') FROM owners WHERE source!='deleted' ORDER BY 1")])
         if not post and path == "/api/notices":
             now=int(time.time()*1000)
-            self.blocked = db.execute("SELECT count(*) FROM access WHERE until>?",(now//1000,)).fetchone()[0]
             if db.execute("SELECT 1 FROM latest WHERE status='running' AND stamp<? LIMIT 1",(now-75000,)).fetchone():
                 db.execute("BEGIN IMMEDIATE")
                 for p,r,t in db.execute("SELECT project,run,stamp FROM latest WHERE status='running' AND stamp<?",(now-75000,)).fetchall():
                     notify_status(db,p,r,"stopped",t+75000)
                 db.commit()
-            return self.reply([dict(id=i,project=p,run=json.loads(r),status=s,time=t)
+            return self.reply([dict(id=i,project=p,run=json.loads(r),status=s,time=t) if p else
+                               dict(id=i,security=True,ip=json.loads(r)[0],count=json.loads(r)[1],status=s,time=t)
                                for i,p,r,s,t in db.execute("SELECT * FROM notices ORDER BY id DESC LIMIT 100")])
         if not post and path == "/api/catalog":
             rows = db.execute("""SELECT p.project,p.icon,p.color,p.used,p.revision,
@@ -490,16 +499,51 @@ class Handler(BaseHTTPRequestHandler):
             project = name(parse_qs(url.query)["project"][0])
             return self.reply([[k, i, json.loads(v)] for k,i,v in db.execute(
                 "SELECT kind,item,value FROM prefs WHERE project=?", (project,))])
-        if post and path == "/api/code":
+        if post and path in ("/api/code","/api/upload-code"):
             pair = (name(d["project"]), json.dumps([name(d[k]) for k in ("run","user","host")]))
+            upload = path=="/api/upload-code"
+            if upload:
+                db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT files FROM code_files WHERE project=? AND run=?", pair).fetchone()
-            return self.reply(json.loads(row[0]) if row else {})
+            files = json.loads(row[0]) if row else {}
+            version = hashlib.sha256((row[0] if row else "").encode()).hexdigest()
+            if not upload:
+                return self.reply(dict(files=files,version=version) if d.get("versioned") else files)
+            if not db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",pair).fetchone():
+                return self.reply({},404)
+            if d["version"]!=version:
+                return self.reply({},409)
+            additions = d["files"]
+            if not isinstance(additions,dict) or not additions:
+                raise ValueError
+            if files.keys() & additions.keys() and d.get("overwrite") is not True:
+                return self.reply({},409)
+            files.update(additions)
+            validate_files(files)
+            db.execute("INSERT OR REPLACE INTO code_files VALUES(?,?,?)",(*pair,json.dumps(files,ensure_ascii=False)))
+            db.commit()
+            return self.reply({})
         if post and path in ("/api/manage","/api/preference","/api/delete"):
             project = name(d["project"])
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
                 return self.reply({},404)
             if path == "/api/manage":
+                if d["action"] in ("createRun","previewMetrics","importMetrics"):
+                    from . import manual
+                    if d["action"]=="createRun":
+                        manual.create(db,project,d)
+                        db.commit()
+                        return self.reply({})
+                    try:
+                        result = manual.metrics(db,project,d)
+                    except FileNotFoundError:
+                        return self.reply({},404)
+                    except (ValueError,csv.Error) as exc:
+                        db.rollback()
+                        return self.reply(dict(error=str(exc)[:150]),400)
+                    db.commit()
+                    return self.reply(result)
                 if d["action"] == "editMetric":
                     try:
                         changed = edit_metric(db, project, d)
@@ -582,21 +626,9 @@ class Handler(BaseHTTPRequestHandler):
                 e["created"] = db.execute("SELECT stamp FROM created WHERE project=? AND run=?",pair).fetchone()[0]
                 if start and (e["metrics"] or e["begin"]):
                     files = d.get("code_files", {})
-                    if not isinstance(files,dict) or len(files)>2048 or (files and len(rows)!=1):
+                    if files and len(rows)!=1:
                         raise ValueError
-                    total = 0
-                    for filename, content in files.items():
-                        if (not filename.isprintable() or len(filename)>1024 or "\\" in filename
-                                or any(s in ("", ".", "..") for s in filename.split("/"))):
-                            raise ValueError
-                        if isinstance(content,str):
-                            total += len(content.encode())
-                        elif isinstance(content,dict) and set(content)=={"base64"}:
-                            total += len(base64.b64decode(content["base64"], validate=True))
-                        else:
-                            raise ValueError
-                    if total > 12*1024*1024:
-                        raise ValueError
+                    validate_files(files)
                     db.execute("INSERT OR REPLACE INTO code_files VALUES(?,?,?)", (*pair,json.dumps(files,ensure_ascii=False)))
                 db.execute("INSERT OR REPLACE INTO owners VALUES(?,?,?)", (*pair, source))
                 if not owner or owner[0] == "deleted":

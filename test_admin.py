@@ -29,19 +29,86 @@ class AdminTest(unittest.TestCase):
         self.addCleanup(self.http.server_close)
         threading.Thread(target=self.http.serve_forever,daemon=True).start()
         self.addCleanup(self.http.shutdown)
-        self.cookie = self.token = ""
+        self.cookie = ""
+        self.assertDenied(401,lambda:self.admin("storage"))
         self.post("login",password="local-test")
-        self.assertDenied(403,lambda:self.admin("storage"))
-        self.token = self.post("admin/login",password="local-test")["token"]
+        self.assertEqual(self.admin("storage"),[])
 
     def post(self,path,**data):
         url = f"http://127.0.0.1:{self.http.server_port}/api/{path}"
         req = Request(url,json.dumps(data).encode(),{"Content-Type":"application/json",
-                      "Cookie":self.cookie,"X-Admin":self.token})
+                      "Cookie":self.cookie})
         with urlopen(req,timeout=10) as res:
             if path=="login":
                 self.cookie = res.headers["Set-Cookie"].split(";")[0]
             return res.read() if data.get("action")=="backup" else json.load(res)
+
+    def get(self,path):
+        req = Request(f"http://127.0.0.1:{self.http.server_port}/api/{path}",headers={"Cookie":self.cookie})
+        with urlopen(req,timeout=10) as res:
+            return json.load(res)
+
+    def test_notifications(self):
+        for i in range(5):
+            self.assertDenied(401,lambda:self.post("login",password="invalid"))
+        alerts = self.get("notices")
+        self.assertEqual([a["status"] for a in alerts],["auto_block","login_failures"])
+        self.assertEqual([a["count"] for a in alerts],[5,3])
+        self.assertTrue(all(a["security"] for a in alerts))
+        self.admin("clearAudit")
+        self.assertEqual(self.get("notices"),[])
+        self.post("logout")
+        self.assertDenied(401,self.snapshot)
+
+    def test_rate_notice(self):
+        from csp_lab_view import admin
+        with closing(sqlite3.connect(self.path)) as db, db:
+            cfg = admin.config(db)
+            cfg["limit"]=60
+            admin.change(db,dict(action="policy",config=cfg),"127.0.0.1","")
+            db.commit()
+            with patch.dict(admin.windows,{},clear=True), patch.object(admin.time,"time",return_value=time.time()):
+                for cycle in range(2):
+                    admin.windows.clear()
+                    for i in range(60):
+                        self.assertTrue(admin.allow(db,"192.0.2.4"))
+                    self.assertFalse(admin.allow(db,"192.0.2.4"))
+            self.assertEqual(db.execute("SELECT count(*) FROM notices WHERE status='rate'").fetchone()[0],1)
+
+    def test_manual(self):
+        self.post("project",project="p")
+        target = dict(project="p",user="kim",host="pc",run="manual")
+        self.post("manage",**target,action="createRun",params={"lr":0.1})
+        self.assertDenied(409,lambda:self.post("manage",**target,action="createRun"))
+        def add(selected,**values):
+            preview = self.post("manage",**target,**values,action="previewMetrics")
+            return self.post("manage",**target,**values,action="importMetrics",
+                             selected=selected,preview=preview["preview"])["saved"]
+        self.assertEqual(add(["loss"],step=0,value=1,metric="loss"),1)
+        csv="\ufeffepoch,loss,accuracy,note\n0,,0.7,x\n1,2,0.9,y\n"
+        self.assertEqual(add(["loss","accuracy"],csv=csv),3)
+        preview = self.post("manage",**target,csv=csv,action="previewMetrics")
+        self.assertEqual(preview["columns"][1]["overwrites"],2)
+        add(["accuracy"],step=1,metric="accuracy",value=.8)
+        self.assertDenied(409,lambda:self.post("manage",**target,csv=csv,action="importMetrics",
+                          selected=["accuracy"],preview=preview["preview"]))
+        self.assertDenied(400,lambda:add(["loss"],csv="epoch,loss\n1,3\n1,4"))
+        self.assertDenied(400,lambda:add(["note"],csv=csv))
+        self.post("manage",**target,action="editMetric",step=1,metric="loss",previous=2,value=4)
+        points = {r["step"]:r["metrics"] for i,r in self.get("events?project=p&after=0")["rows"] if r["metrics"]}
+        self.assertEqual(points,{0:{"loss":1,"accuracy":.7},1:{"loss":4,"accuracy":.8}})
+        self.assertFalse(self.snapshot()["history"])
+        self.post("log",**target,source="training",begin=True,start=True,code_files={"train.py":"pass"})
+        self.assertEqual(add(["extra"],csv="epoch,extra\n0,10\n2,20"),2)
+        version = self.post("code",**target,versioned=True)["version"]
+        self.assertDenied(400,lambda:self.post("upload-code",**target,version=version,files={"../x":"y"}))
+        self.assertDenied(409,lambda:self.post("upload-code",**target,version=version,files={"train.py":"x"}))
+        self.post("upload-code",**target,version=version,files={"src/a.py":"x"})
+        self.assertDenied(409,lambda:self.post("upload-code",**target,version=version,files={"x":"y"}))
+        self.assertEqual(self.post("code",**target),{"train.py":"pass","src/a.py":"x"})
+        self.post("log",**target,source="training",step=2,metrics={"test":.6})
+        rows=self.get("events?project=p&after=0")["rows"]
+        self.assertEqual(rows[-1][1]["metrics"],{"extra":20,"test":.6})
 
     def admin(self,action,**extra):
         return self.post("admin",action=action,**extra)
@@ -108,7 +175,7 @@ class AdminTest(unittest.TestCase):
         target = self.path.with_name("backup.db")
         target.write_bytes(self.admin("backup"))
         with closing(sqlite3.connect(target)) as db:
-            for table in ("sessions","training_sessions","grants","settings"):
+            for table in ("sessions","training_sessions","settings"):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0],0)
         self.admin("ip",ip="192.0.2.1",policy="deny")
         self.assertDenied(400,lambda:self.admin("ip",ip="127.0.0.1",policy="deny"))
@@ -124,9 +191,9 @@ class AdminTest(unittest.TestCase):
         self.admin("revoke",id="others")
         self.assertEqual(len(self.snapshot()["devices"]),1)
         self.admin("password",newPassword="other-test")
-        self.assertDenied(403,self.snapshot)
+        self.assertEqual(sum(d["current"] for d in self.snapshot()["devices"]),1)
         self.post("login",password="other-test")
-        self.assertDenied(403,self.snapshot)
+        self.assertEqual(sum(d["current"] for d in self.snapshot()["devices"]),1)
 
 
 if __name__=="__main__":

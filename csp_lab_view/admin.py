@@ -3,7 +3,6 @@ import hashlib
 import ipaddress
 import json
 import platform
-import secrets
 import shutil
 import sqlite3
 import tempfile
@@ -30,7 +29,8 @@ def setup(db):
     CREATE INDEX IF NOT EXISTS audit_time ON audit(stamp);
     CREATE TABLE IF NOT EXISTS access(ip TEXT PRIMARY KEY,policy TEXT,fails INTEGER,until INTEGER,last INTEGER);
     CREATE TABLE IF NOT EXISTS devices(key TEXT PRIMARY KEY,kind TEXT,ip TEXT,agent TEXT,created INTEGER,seen INTEGER);
-    CREATE TABLE IF NOT EXISTS grants(token TEXT PRIMARY KEY,device TEXT,expires REAL);
+    DROP TABLE IF EXISTS grants;
+    CREATE INDEX IF NOT EXISTS security_notices ON notices(status,stamp) WHERE project='';
     CREATE TABLE IF NOT EXISTS policy(id INTEGER PRIMARY KEY,config TEXT);
     CREATE TABLE IF NOT EXISTS traffic(hour INTEGER PRIMARY KEY,bytes INTEGER);
     """)
@@ -50,7 +50,7 @@ def cleanup(db, now, cfg):
     global last_cleanup
     db.execute("DELETE FROM audit WHERE stamp<?",(now-cfg["days"]*86400,))
     db.execute("DELETE FROM access WHERE policy='' AND last<? AND until<=?",(now-86400,now))
-    db.execute("DELETE FROM grants WHERE expires<=?",(now,))
+    db.execute("DELETE FROM notices WHERE project='' AND stamp<?",((now-cfg["days"]*86400)*1000,))
     db.execute("DELETE FROM sessions WHERE expires>0 AND expires<=?",(now,))
     db.execute("DELETE FROM training_sessions WHERE expires<=?",(now,))
     db.create_function("device_key",1,key)
@@ -77,7 +77,22 @@ def allow(db, ip):
         minute, count = windows.get(ip,(now//60,0))
         count = count+1 if minute==now//60 else 1
         windows[ip] = (now//60,count)
+    if not policy or not policy[0]:
+        if count==cfg["limit"]+1:
+            db.execute("BEGIN IMMEDIATE")
+            security_notice(db,ip,"rate",count)
+            db.commit()
     return policy != ("deny",) and (policy==("trust",) or count<=cfg["limit"])
+
+
+def security_notice(db, ip, event, count):
+    # Empty project names are reserved. Share the notice sequence and unread cursor.
+    now = int(time.time()*1000)
+    if db.execute("""SELECT 1 FROM notices WHERE project='' AND status=? AND stamp>?
+                     AND json_extract(run,'$[0]')=? LIMIT 1""",(event,now-300000,ip)).fetchone():
+        return
+    db.execute("INSERT INTO notices(project,run,status,stamp) VALUES('',?,?,?)",
+               (json.dumps([ip,count]),event,now))
 
 
 def audit(db, ip, kind, agent, result):
@@ -112,6 +127,10 @@ def verify(db, ip, kind, agent, password, check):
             wait = max((s for n,s in config(db)["rules"] if fails>=n),default=0)
             until = now+wait if wait and policy!="trust" else 0
             db.execute("INSERT OR REPLACE INTO access VALUES(?,?,?,?,?)",(ip,policy,fails,until,now))
+            if until:
+                security_notice(db,ip,"auto_block",fails)
+            elif fails>=3:
+                security_notice(db,ip,"login_failures",fails)
         audit(db,ip,kind,agent,result)
         db.commit()
         return {"success":200,"failed":401,"blocked":429}[result]
@@ -132,11 +151,6 @@ def device(db,sid,kind,ip,agent,new=False):
     db.commit()
 
 
-def authorized(db, sid, token):
-    return bool(token and db.execute("SELECT 1 FROM grants WHERE token=? AND device=? AND expires>?",
-                                     (key(token),key(sid),time.time())).fetchone())
-
-
 def devices(db,sid):
     now = time.time()
     info = {r[0]:r[1:] for r in db.execute("SELECT key,ip,agent,created,seen FROM devices")}
@@ -152,10 +166,6 @@ def revoke(db, sid, target):
             db.execute(f"DELETE FROM {table} WHERE {col}!=?",(sid,))
         else:
             db.execute(f"DELETE FROM {table} WHERE device_key({col})=?",(target,))
-    if target=="others":
-        db.execute("DELETE FROM grants WHERE device!=?",(key(sid),))
-    else:
-        db.execute("DELETE FROM grants WHERE device=?",(target,))
 
 
 def backup(db):
@@ -165,7 +175,7 @@ def backup(db):
         copy = sqlite3.connect(path)
         try:
             db.backup(copy)
-            for table in ("sessions","training_sessions","devices","grants","settings"):
+            for table in ("sessions","training_sessions","devices","settings"):
                 copy.execute(f"DELETE FROM {table}")
             copy.commit()
             copy.execute("VACUUM")
@@ -255,6 +265,7 @@ def change(db,d,my_ip,sid):
         revoke(db,sid,d["id"])
     elif action=="clearAudit":
         db.execute("DELETE FROM audit")
+        db.execute("DELETE FROM notices WHERE project=''")
     elif action=="resetStats":
         history.reset(db)
     else:
