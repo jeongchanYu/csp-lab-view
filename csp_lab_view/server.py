@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.11.3-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.12.0-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -157,6 +157,32 @@ def color(value):
     return value
 
 
+def reference_line(line):
+    if not isinstance(line, dict) or line.get("kind") not in ("x", "y", "min", "max"):
+        raise ValueError
+    width = line.get("width", 2)
+    style = line.get("style", "dot")
+    if type(width) is not int or not 1 <= width <= 5 or style not in ("solid", "dot", "dash", "dashdot"):
+        raise ValueError
+    result = dict(kind=line["kind"], color=color(line.get("color")), width=width, style=style,
+                  label=name(line["label"]) if line.get("label") else "",
+                  hidden=bool(line.get("hidden")), locked=bool(line.get("locked")),
+                  showValue=bool(line.get("showValue", True)))
+    if line["kind"] in ("min", "max"):
+        source = line.get("source")
+        if not isinstance(source, list) or len(source) != 3:
+            raise ValueError
+        result.update(source=[name(x) for x in source], metric=name(line.get("metric")))
+    else:
+        value = line.get("value")
+        if type(value) not in (int, float) or not -1e308 <= value <= 1e308:
+            raise ValueError
+        if line["kind"] == "x" and (value < 0 or int(value) != value):
+            raise ValueError
+        result["value"] = value
+    return result
+
+
 def preference(kind, v):
     if kind in ("dashboard","detail"):
         return board_spec(v)
@@ -192,6 +218,11 @@ def preference(kind, v):
             result[axis+"min"], result[axis+"max"] = lo, hi
         for k in ("min","max","widgetMin","widgetMax"):
             result[k] = bool(v.get(k))
+        lines = v.get("references", [])
+        if not isinstance(lines, list) or len(lines) > 64:
+            raise ValueError
+        if lines:
+            result["references"] = [reference_line(line) for line in lines]
         return result
     raise ValueError
 
@@ -286,6 +317,19 @@ def rename(db, p, d):
             db.execute("""UPDATE events SET run=?,payload=json_set(payload,'$.run',?,'$.user',?,'$.host',?)
                           WHERE project=? AND run=?""",(b,*new,p,a))
             db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
+            for kind, item, value in db.execute(
+                    "SELECT kind,item,value FROM prefs WHERE project=? AND kind IN ('dashboard','detail')",
+                    (p,)).fetchall():
+                board = json.loads(value)
+                changed = False
+                for widget in board["items"]:
+                    for line in widget["config"].get("references", []):
+                        if line.get("source") == old:
+                            line["source"] = new
+                            changed = True
+                if changed:
+                    db.execute("UPDATE prefs SET value=? WHERE project=? AND kind=? AND item=?",
+                               (json.dumps(board), p, kind, item))
         if "params" in d:
             params = validate(dict(zip(("run","user","host"),new),params=d["params"]))["params"]
             data = json.dumps(params,ensure_ascii=False)
@@ -439,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.11.3",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.12.0",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":

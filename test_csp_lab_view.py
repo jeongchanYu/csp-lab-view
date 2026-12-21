@@ -194,6 +194,13 @@ def exercise(url):
     client._session = "expired"  # the next request must fetch a fresh session
     ident = dict(project="merge",run="first",host=client.host,user="dev")
     board = dict(known=["loss"],items=[dict(id="w", title="제목", type="graph",metrics=["loss"],x=0,y=1,w=30,h=15)])
+    board["items"][0]["config"] = dict(references=[
+        dict(kind="x", value=100, color="#0088ff", style="solid", locked=True),
+        dict(kind="y", value=0.2, color="#cc0000", style="dot", width=3),
+        dict(kind="max", source=["first", "dev", client.host], metric="train/loss", color="#234567")])
+    for invalid in (dict(kind="x",value=-1),dict(kind="min",source=[]),dict(kind="y",value=1,width=6)):
+        denied(400, lambda: request("preference",dict(project="merge",kind="chart",item="loss",
+               value=dict(references=[dict(color="#123456",**invalid)]))))
     request("preference",dict(**ident,kind="detail",value=board))
     request("preference",dict(project="merge",kind="dashboard",item="main",value=board))
     denied(409,lambda:request("manage",dict(project="merge",action="edit",newName="other",icon=0,color="#123456")))
@@ -220,6 +227,13 @@ def exercise(url):
     assert [e["metrics"] for _,e in events if e["metrics"]] == [{"train/loss":4,"test/loss":2}]
     assert all((e["run"],e["user"],e["host"],e["params"])==("second","usr","gpu-edited",{"lr":0.03,"test":True}) for _,e in events)
     assert any(k=="detail" and "second" in item for k,item,_ in request("prefs?project=renamed")[0])
+    saved = [v["items"][0]["config"]["references"] for k,i,v in request("prefs?project=renamed")[0]
+             if k in ("detail","dashboard")]
+    assert len(saved)==2
+    for refs in saved:
+        assert refs[0]["value"]==100 and refs[0]["locked"] and refs[0]["style"]=="solid"
+        assert refs[1]["value"]==0.2 and refs[1]["width"]==3
+        assert refs[2]["source"]==["second","usr","gpu-edited"]
     assert all(v["items"][0]["title"]=="제목" for k,i,v in request("prefs?project=renamed")[0] if k in ("detail","dashboard"))
     assert events[-1][1]["status"] == "finished"
     edited = dict(project="renamed", run="second", user="usr", host="gpu-edited")

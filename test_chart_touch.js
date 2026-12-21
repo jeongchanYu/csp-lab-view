@@ -53,3 +53,29 @@ media.matches=false;board.layout();assert.equal(board.position(items[1]),items[1
 media.matches=true;board.layout();assert.equal(board.position(items[1]).x,30);
 assert.equal(board.position(items[1]).y,0);
 console.log('Touch gestures and portrait layout passed');
+
+// Reference lines share the same canvas and touch gestures on both boards.
+ctx.runs=new Map();
+ctx.config=c=>c.spec.config;
+ctx.transform=(v,log)=>log?Math.log10(v):v;
+ctx.tooltip=()=>{};ctx.fmt=String;
+vm.runInContext(html.slice(html.indexOf('function referenceValues('),html.indexOf('const portraitCharts=')),ctx);
+const source=['baseline','me','gpu'],points=[1,3,2].map(loss=>({metrics:{loss}}));
+ctx.runs.set(JSON.stringify(source),{points,active:false});
+const y={kind:'y',value:.2},epoch={kind:'x',value:100};
+c.spec={config:{references:[y,epoch,{kind:'y',value:1,hidden:true},
+ ...['min','max'].map(kind=>({kind,source,metric:'loss'}))]}};
+let saves=0;
+c.board={axis:{selectedIndex:0},save(){saves++}};
+const values=()=>Array.from(ctx.referenceValues(c),item=>item.value);
+assert.deepEqual(values(),[.2,100,1,3]);
+c.board.axis.selectedIndex=1;
+points.push({metrics:{loss:4}});
+assert.deepEqual(values(),[.2,1,4]);
+c.a.style={};
+c.hits=[{ref:y,pos:100,vertical:false}];
+fire('start',[90,100]);fire('move',[90,120]);fire('end');
+assert.equal(y.value,40);assert.equal(saves,1);
+fire('start',[90,100]);fire('move',[90,125]);fire('cancel');
+assert.equal(y.value,40);assert.equal(saves,1);
+console.log('Reference lines and touch dragging passed');
