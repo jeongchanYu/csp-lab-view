@@ -231,9 +231,9 @@ $('connect').onclick=()=>{
  ],
  [
   "params",
-  "dict[str, str | int | float | bool] | None",
+  "dict[str, str | int | float | bool | list | tuple | dict] | None",
   "None",
-  "학습률, 배치 크기 등 런 전체에 적용되는 설정입니다. 예를 들어 {\"lr\": 0.001, \"batch\": 32}를 전달합니다. 생략하면 빈 사전을 사용합니다. Epoch별 값은 run.log()로 보냅니다."
+  "학습률, 배치 크기 등 런 전체에 적용되는 설정입니다. 예를 들어 {\"lr\": 0.001, \"batch\": 32}를 전달합니다. 리스트, 튜플, 사전은 JSON 문자열로 저장합니다. 예를 들어 [512]는 대괄호를 포함한 문자열로 표시됩니다. 생략하면 빈 사전을 사용합니다. Epoch별 값은 run.log()로 보냅니다."
  ],
  [
   "url",

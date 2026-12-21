@@ -87,8 +87,10 @@ def exercise(url):
     assert request("projects")[0] == []
     denied(401,lambda:request("training-session",dict(password="bad-password")))
 
+    params = {"lr": 0.01, "window": [512], "shape": (32, 64), "options": {"amp": True}}
+
     def run(user="A", host="gpu1", project="test"):
-        obj = Run(project, "same", user=user, params={"lr": 0.01}, auto_start=False,  url=url)
+        obj = Run(project, "same", user=user, params=params, auto_start=False, url=url)
         obj.host = host
         return obj
 
@@ -112,7 +114,12 @@ def exercise(url):
     assert len(data) == 6
     data.sort(key=lambda e:e["step"])
     assert [e["metrics"]["loss"] for e in data if e["user"] == "A" and e["host"] == "gpu1"] == [0, 1, 43, 3]
-    assert all(e["params"]["lr"] == 0.01 for e in data)
+    assert params["window"] == [512] and params["shape"] == (32, 64)
+    for event in data:
+        saved = event["params"]
+        assert saved["lr"] == 0.01 and saved["window"] == "[512]"
+        assert json.loads(saved["shape"]) == [32, 64]
+        assert json.loads(saved["options"]) == {"amp": True}
     request("delete", dict(project="test", run="same", user="A", host="gpu1"))
     assert len(entries()) == 2
     with run() as again:

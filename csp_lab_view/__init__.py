@@ -119,10 +119,32 @@ def _watch(run):
     _active.add(run)
 
 
+def _encode_params(params):
+    """Keep scalar values typed and encode structured values for existing servers."""
+    if not isinstance(params, dict):
+        raise TypeError("params must be a dictionary")
+    result = {}
+    for key, value in params.items():
+        if (not isinstance(key, str) or not key or len(key) > 160
+                or not key.isprintable() or key != key.strip()):
+            raise ValueError(f"Invalid params key: {key!r}")
+        if isinstance(value, (list, tuple, dict)):
+            try:
+                value = json.dumps(value, ensure_ascii=False, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"params[{key!r}] must be JSON serializable: {exc}") from exc
+        elif not isinstance(value, (str, int, float, bool)):
+            raise TypeError(f"Unsupported params[{key!r}] type: {type(value).__name__}")
+        result[key] = value
+    if len(json.dumps(result, allow_nan=False)) > 32768:
+        raise ValueError("Encoded params exceed the server limit of 32768 characters")
+    return result
+
+
 class Run:
     def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, timeout=30,
                  upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True):
-        self.params = params or {}
+        self.params = {} if params is None else params
         self._stop = threading.Event()
         self._worker = None
         self.user = user or os.getenv("CSP_LAB_VIEW_USER") or getpass.getuser()
@@ -166,7 +188,7 @@ class Run:
 
     def _send(self, **data):
         payload = dict(project=self.project, run=self.name, host=self.host, user=self.user,
-                       source=self.source, params=self.params, start=not self.started, **data)
+                       source=self.source, params=_encode_params(self.params), start=not self.started, **data)
         if not self.started and self.code_files:
             payload["code_files"] = self.code_files
         body = json.dumps(payload, allow_nan=False, ensure_ascii=False).encode()
