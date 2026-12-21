@@ -987,7 +987,9 @@ function paintReferences(c,g,l,t,r,b,X,Y,css){
  g.restore()
 }
 function referenceHit(c,x,y,radius=5){
- if(!c.ready||x<48||x>c.a.clientWidth-15||y<10||y>c.a.clientHeight-38)return;
+ if(!c.ready)return;
+ const [px,py]=plotPoint(c,x,y);
+ if(px!==x||py!==y)return;
  let best;
  for(let hit of c.hits||[]){
   let dist=Math.abs((hit.vertical?x:y)-hit.pos);
@@ -997,8 +999,9 @@ function referenceHit(c,x,y,radius=5){
 }
 function moveReference(c,x,y){
  const m=c.moving;
- let v=m.vertical?Math.max(0,Math.round(raw(c.ix(Math.max(48,Math.min(c.a.clientWidth-15,x))),config(c).xlog))):
-  +raw(c.iy(Math.max(10,Math.min(c.a.clientHeight-38,y))),config(c).ylog).toPrecision(8);
+ [x,y]=plotPoint(c,x,y);
+ let v=m.vertical?Math.max(0,Math.round(raw(c.ix(x),config(c).xlog))):
+  +raw(c.iy(y),config(c).ylog).toPrecision(8);
  if(!Number.isFinite(v)||Math.abs(v)>1e308||config(c)[m.ref.kind+'log']&&v<=0)return;
  m.value=v;draw(c);tooltip(c,x,y,(m.vertical?'Epoch ':'Y ')+fmt(v))
 }
@@ -1177,7 +1180,7 @@ function chartTouch(c){
    horizontal:Math.abs(p[0]-q[0]),vertical:Math.abs(p[1]-q[1])}
  }
  function inspect([x,y]){
-  c.touchFocus=[Math.max(48,Math.min(a.clientWidth-15,x)),Math.max(10,Math.min(a.clientHeight-38,y))];draw(c)
+  c.touchFocus=plotPoint(c,x,y);draw(c)
  }
  function movePair(now){
   // Always transform the initial domains, keeping the original midpoint under the fingers.
@@ -1236,8 +1239,8 @@ function chartTouch(c){
  a.addEventListener('touchcancel',end);
  a.oncontextmenu=e=>{if(mode)e.preventDefault()}
 }
-function plotPoint(a,x,y){
- return [Math.max(48,Math.min(a.clientWidth-15,x)),Math.max(10,Math.min(a.clientHeight-38,y))]
+function plotPoint(c,x,y){
+ return [Math.max(48,Math.min(c.a.clientWidth-15,x)),Math.max(c.top??10,Math.min(c.bottom??c.a.clientHeight-38,y))]
 }
 function card(k,board,spec){
  let el=document.createElement('article');el.className='card';
@@ -1266,14 +1269,14 @@ function card(k,board,spec){
   zoom(c,vertical?null:next,vertical?next:null);
  },{passive:false});
  a.onpointerdown=e=>{if(e.pointerType==='touch'||e.button>1||!c.ready)return;
- const [x,y]=plotPoint(a,e.offsetX,e.offsetY);
+ const [x,y]=plotPoint(c,e.offsetX,e.offsetY);
  if(x!==e.offsetX||y!==e.offsetY)return;
  a.setPointerCapture(e.pointerId);
  let hit=!e.button&&!e.ctrlKey&&!e.shiftKey&&referenceHit(c,e.offsetX,e.offsetY);
  if(hit){c.moving={...hit,value:hit.ref.value};return}
  start={x:e.offsetX,y:e.offsetY,pan:e.ctrlKey||e.shiftKey||e.button===1,dx:c.dx,dy:c.dy};if(start.pan)a.style.cursor="grabbing";c.tip.hidden=true};
  function select(e,end){
- let [x,y]=start||c.moving?plotPoint(a,e.offsetX,e.offsetY):[e.offsetX,e.offsetY];
+ let [x,y]=start||c.moving?plotPoint(c,e.offsetX,e.offsetY):[e.offsetX,e.offsetY];
  if(c.moving){moveReference(c,x,y);return}
  if(!start){
   let hit=referenceHit(c,x,y);
@@ -1287,7 +1290,8 @@ function card(k,board,spec){
  const hor=distance>6&&dx>tolerance,ver=distance>6&&dy>tolerance;
  if(end){let sorted=(a,b)=>[Math.min(a,b),Math.max(a,b)];if(hor||ver)zoom(c,hor?sorted(c.ix(start.x),c.ix(x)):null,ver?sorted(c.iy(y),c.iy(start.y)):null);else draw(c);return}
  draw(c);let g=c.ctx;g.fillStyle='#b2395c30';g.strokeStyle='#b43f62';
- let box=[hor?start.x:48,ver?start.y:10,hor?x-start.x:a.clientWidth-63,ver?y-start.y:a.clientHeight-48];if(hor||ver){g.save();g.beginPath();g.rect(48,10,a.clientWidth-63,a.clientHeight-48);g.clip();g.fillRect(...box);g.strokeRect(...box);g.restore()}
+ let box=[hor?start.x:48,ver?start.y:c.top,hor?x-start.x:a.clientWidth-63,ver?y-start.y:c.bottom-c.top];
+ if(hor||ver){g.save();g.beginPath();g.rect(48,c.top,a.clientWidth-63,c.bottom-c.top);g.clip();g.fillRect(...box);g.strokeRect(...box);g.restore()}
  tooltip(c,x,y,(hor&&ver?'X · Y축':hor?'X축만':ver?'Y축만':'좌표')+'<br>X　'+fmt(raw(c.ix(x),config(c).xlog)/c.unit)+c.suffix+'<br>Y　'+fmt(raw(c.iy(y),config(c).ylog)))
  }
  a.onpointermove=e=>{if(e.pointerType!=='touch')select(e,false)};a.onpointerup=e=>{if(e.pointerType==='touch')return;if(c.moving)return finishReference(c,true);if(start)select(e,true);start=null;a.style.cursor=""};
@@ -1329,13 +1333,74 @@ function fmt(v){return String(+v.toPrecision(5))}
 function dimRunColor(color){
  return color.replace(/[0-9a-f]{2}/gi,pair=>Math.round(parseInt(pair,16)*.68).toString(16).padStart(2,'0'))
 }
+// Reserve separate bands for extrema so labels never cover the curves.
+// Pack in X order, moving boxes sideways when several runs peak together.
+function layoutExtrema(points,left,right,maxRows,highlight,mouse){
+ const rows=[],gap=4;
+ const priority=p=>p.id===highlight?0:mouse&&Math.abs(p.x-mouse[0])<8?1:2;
+ points.sort((a,b)=>priority(a)-priority(b)||a.x-b.x);
+ for(const p of points){
+  p.width=Math.min(p.width,right-left);
+  let row=rows.find(row=>row.used+p.width<=right-left);
+  if(!row){
+   if(rows.length>=maxRows)continue;
+   row={used:0,items:[]};rows.push(row)
+  }
+  row.items.push(p);row.used+=p.width+gap
+ }
+ rows.forEach(({items},index)=>{
+  items.sort((a,b)=>a.x-b.x);
+  let next=left;
+  for(const p of items){
+   p.row=index;p.left=Math.max(next,p.x-p.width/2);
+   next=p.left+p.width+gap
+  }
+  next=right;
+  for(let i=items.length-1;i>=0;i--){
+   const p=items[i];p.left=Math.min(p.left,next-p.width);next=p.left-gap
+  }
+ });
+ return rows.length
+}
+function drawExtrema(g,points,css,top,bottom,gap){
+ g.save();g.lineWidth=1.2;g.textAlign='center';g.textBaseline='middle';
+ g.setLineDash([2,3]);
+ for(const p of points){
+  if(p.row===undefined)continue;
+  p.top=p.high?top-gap-18-p.row*22:bottom+gap+p.row*22;
+  const endX=Math.max(p.left+6,Math.min(p.x,p.left+p.width-6));
+  g.strokeStyle=p.color;g.beginPath();g.moveTo(p.x,p.y);
+  g.lineTo(endX,p.high?p.top+18:p.top);g.stroke()
+ }
+ g.setLineDash([]);
+ for(const p of points){
+  g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,4,0,Math.PI*2);g.fill();
+  g.strokeStyle=css.backgroundColor;g.stroke();
+  if(p.row===undefined)continue;
+  g.fillStyle=css.backgroundColor;g.strokeStyle=p.color;
+  g.beginPath();g.roundRect(p.left,p.top,p.width,18,4);g.fill();g.stroke();
+  g.fillStyle=p.color;g.fillText(p.title,p.left+p.width/2,p.top+9,Math.max(1,p.width-8))
+ }
+ g.restore()
+}
 function draw(c,mouse=c.touchFocus,highlight=hoveredRun){
  let {a,series,tip}=c,w=a.clientWidth,h=a.clientHeight,d=devicePixelRatio||1;if(!series||w<70||h<60)return;
  tip.hidden=true;if(a.width!==Math.round(w*d)||a.height!==Math.round(h*d)){a.width=Math.round(w*d);a.height=Math.round(h*d)}
  let g=c.ctx=a.getContext('2d'),css=getComputedStyle(c.el);g.setTransform(d,0,0,d,0,0);g.fillStyle=css.backgroundColor;g.fillRect(0,0,w,h);
  let l=48,t=10,b=h-38,r=w-15,min=Infinity,max=-Infinity,x0=Infinity,x1=-Infinity;
  let cfg=config(c),tx=n=>transform(n,cfg.xlog),ty=n=>transform(n,cfg.ylog),rx=n=>raw(n,cfg.xlog),ry=n=>raw(n,cfg.ylog);
- for(let s of series)for(let p of s.line){let x=tx(p.x),y=ty(p.y);if(!Number.isFinite(x)||!Number.isFinite(y))continue;min=Math.min(min,y);max=Math.max(max,y);x0=Math.min(x0,x);x1=Math.max(x1,x)}
+ const extrema=[];
+ for(const s of series){
+  let low,high;
+  for(const p of s.line){
+   const x=tx(p.x),y=ty(p.y);if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+   min=Math.min(min,y);max=Math.max(max,y);x0=Math.min(x0,x);x1=Math.max(x1,x);
+   if(cfg.min&&(!low||p.y<low.y))low=p;
+   if(cfg.max&&(!high||p.y>high.y))high=p
+  }
+  if(high)extrema.push({point:high,run:s.r,high:true});
+  if(low)extrema.push({point:low,run:s.r,high:false})
+ }
  c.ready=false;c.hits=[];g.fillStyle=css.color;g.font='12px sans-serif';g.textAlign='center';
  if(min===Infinity){g.fillText(!series.length?'표시할 런이 없습니다.':'로그 축에 표시할 양수가 없습니다.',w/2,h/2);return}
  for(let {ref,value} of c.references||[]){
@@ -1350,42 +1415,57 @@ function draw(c,mouse=c.touchFocus,highlight=hoveredRun){
  let lower=cfg[axis+'min'],upper=cfg[axis+'max'];if(lower!=null)lo=f(lower);if(upper!=null)hi=f(upper);
  if(hi<=lo){if(upper!=null)lo=hi-1;else hi=lo+1}return [lo,hi]}
  let dx=c.dx=c.x||domain('x',x0,x1,tx),dy=c.dy=c.y||domain('y',min-pad,max+pad,ty);
- c.sx=(r-l)/(dx[1]-dx[0]);c.sy=(b-t)/(dy[1]-dy[0]);c.ready=true;
- let X=x=>l+(x-dx[0])*c.sx,Y=y=>b-(y-dy[0])*c.sy;c.ix=x=>dx[0]+(x-l)/c.sx;c.iy=y=>dy[0]+(b-y)/c.sy;
+ c.sx=(r-l)/(dx[1]-dx[0]);
+ const X=x=>l+(x-dx[0])*c.sx;
+ const selected=!c.comparison&&highlight&&series.find(s=>s.r.id===highlight);
+ const lineColor=run=>selected&&run.id!==highlight?dimRunColor(run.color):run.color;
+ g.font=(11*localStorage.font/100)+'px Segoe UI, sans-serif';
+ const markers=[];
+ for(const {point,run,high} of extrema){
+  const x=tx(point.x),y=ty(point.y);
+  if(x<dx[0]||x>dx[1]||y<dy[0]||y>dy[1])continue;
+  const title=(high?'↑ ':'↓ ')+fmt(point.y);
+  markers.push({id:run.id,x:X(x),value:y,high,title,color:lineColor(run),width:Math.ceil(g.measureText(title).width)+12})
+ }
+ const upper=markers.filter(p=>p.high),lower=markers.filter(p=>!p.high);
+ const bands=Number(upper.length>0)+Number(lower.length>0);
+ const room=(h-48-Math.min(70,h*.3))/Math.max(1,bands);
+ const gap=h<150?8:14;
+ const rows=h>=80+20*bands?Math.max(1,1+Math.floor((room-gap-20)/22)):0;
+ const pack=points=>layoutExtrema(points,4,w-4,rows,selected&&highlight,mouse);
+ const above=pack(upper),below=pack(lower);
+ if(above)t=20+gap+(above-1)*22;
+ if(below)b-=20+gap+(below-1)*22;
+ c.top=t;c.bottom=b;c.sy=(b-t)/(dy[1]-dy[0]);c.ready=true;
+ const Y=y=>b-(y-dy[0])*c.sy;
+ for(const p of markers)p.y=Y(p.value);
+ c.ix=x=>dx[0]+(x-l)/c.sx;c.iy=y=>dy[0]+(b-y)/c.sy;
  let timed=c.board.axis.selectedIndex===1,span=rx(dx[1])-rx(dx[0]),unit=timed?(span>=3600?3600:span>=60?60:1):1;
  c.unit=unit;c.suffix=timed?(unit===3600?'시간':unit===60?'분':'초'):'';
  let xTitle=timed?'경과 시간 ('+c.suffix+')':'Epoch';
- g.font=(11*localStorage.font/100)+'px Segoe UI, sans-serif';g.fillStyle=css.getPropertyValue('--mut').trim();g.strokeStyle=css.getPropertyValue('--line').trim();g.lineWidth=1;
+ g.fillStyle=css.getPropertyValue('--mut').trim();g.strokeStyle=css.getPropertyValue('--line').trim();g.lineWidth=1;
  function line(x,y,u,v){g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()}
  g.textAlign='right';for(let v of ticks(dy,(b-t)/39)){line(l,Y(v),r,Y(v));g.fillText(fmt(ry(v)),l-9,Y(v)+4,l-10)}
  let xt=cfg.xlog?ticks(dx,(r-l)/65):ticks(dx.map(v=>v/unit),(r-l)/58).map(v=>v*unit);
- g.textAlign='center';for(let v of xt){line(X(v),t,X(v),b);g.fillText(fmt(rx(v)/unit),X(v),b+15,47)}
+ g.textAlign='center';for(let v of xt){line(X(v),t,X(v),b);g.fillText(fmt(rx(v)/unit),X(v),h-23,47)}
  g.fillText(xTitle+(cfg.xlog?' · log X':'')+(cfg.ylog?' · log Y':''),(r+l)/2,h-3);
  g.save();g.beginPath();g.rect(l-3,t-3,r-l+6,b-t+6);g.clip();
- let focus=mouse&&mouse[0]>=l&&mouse[0]<=r&&mouse[1]>=t&&mouse[1]<=b,items=[],target,markers=[];
+ let focus=mouse&&mouse[0]>=l&&mouse[0]<=r&&mouse[1]>=t&&mouse[1]<=b,items=[],target;
  if(focus){target=c.ix(mouse[0]);g.strokeStyle='#93a4b7';g.setLineDash([4,3]);line(mouse[0],t,mouse[0],b);g.setLineDash([])}
- const selected=!c.comparison&&highlight&&series.find(s=>s.r.id===highlight);
  const ordered=selected?[...series.filter(s=>s!==selected),selected]:series;
  for(let {r:run,line:data} of ordered){
- const color=selected&&run.id!==highlight?dimRunColor(run.color):run.color;
- g.strokeStyle=g.fillStyle=color;g.lineWidth=2;g.lineJoin='round';g.beginPath();let near,last,move=true,low,high;
+ const color=lineColor(run);
+ g.strokeStyle=g.fillStyle=color;g.lineWidth=2;g.lineJoin='round';g.beginPath();let near,last,move=true;
  for(let p of data){let x=tx(p.x),y=ty(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){move=true;continue}
  if(move)g.moveTo(X(x),Y(y));else g.lineTo(X(x),Y(y));move=false;last=p;
  if(focus&&(!near||Math.abs(x-target)<Math.abs(tx(near.x)-target)))near=p;
- if(!low||p.y<low.y)low=p;if(!high||p.y>high.y)high=p}
+ }
  if(!last)continue;
  g.stroke();let p=near||last;g.beginPath();g.arc(X(tx(p.x)),Y(ty(p.y)),focus?4:3,0,Math.PI*2);g.fill();
  if(focus)items.push({dist:Math.abs(mouse[1]-Y(ty(p.y))),html:'<i style="background:'+run.color+'"></i>'+esc(run.name)+' · '+esc(run.user)+' / '+esc(run.host)+'<br>'+xTitle+' '+fmt(p.x/unit)+'　<b>'+fmt(p.y)+'</b>'});
- for(let [point,on,sign] of [[high,cfg.max,'↑'],[low,cfg.min,'↓']])if(on)markers.push([X(tx(point.x)),Y(ty(point.y)),color,sign+fmt(point.y)])
  }
- g.restore();paintReferences(c,g,l,t,r,b,X,Y,css);let occupied=[];
- for(let [x,y,color,title] of markers){
- if(x<l||x>r||y<t||y>b)continue;
- g.fillStyle=color;g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();
- let mw=g.measureText(title).width+10,left=Math.max(l,Math.min(x-mw/2,r-mw)),top=y>t+23?y-23:y+6;
- for(let i=0;i<12&&occupied.some(([u,v])=>Math.abs(u-left)<mw&&Math.abs(v-top)<17);i++)top=(top+18>b-15?t:top+18);
- occupied.push([left,top]);g.fillStyle=css.backgroundColor;g.fillRect(left,top,mw,16);g.strokeStyle=g.fillStyle=color;g.strokeRect(left,top,mw,16);g.fillText(title,left+mw/2,top+12)
- }
+ g.restore();paintReferences(c,g,l,t,r,b,X,Y,css);
+ if(markers.length)drawExtrema(g,markers,css,t,b,gap)
  if(focus&&items.length)tooltip(c,mouse[0],mouse[1],items.sort((a,b)=>a.dist-b.dist).slice(0,Math.max(1,Math.floor((h-20)/46))).map(i=>i.html).join('<br>'))
 }
 poll()

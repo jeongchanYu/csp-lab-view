@@ -93,7 +93,25 @@ for(const state of ['완료','실패','중단']){
  assert.equal(ctx.chartVisible({id:'demo',state},{hidden:true}),false);
 }
 assert.equal(ctx.chartVisible({id:'run',state:'실행 중'},{hidden:true}),false);
-assert.deepEqual([...ctx.plotPoint(c.a,-100,400)],[48,162]);
-assert.deepEqual([...ctx.plotPoint(c.a,500,-200)],[185,10]);
-assert.deepEqual([...ctx.plotPoint(c.a,105,75)],[105,75]);
+assert.deepEqual([...ctx.plotPoint(c,-100,400)],[48,162]);
+assert.deepEqual([...ctx.plotPoint(c,500,-200)],[185,10]);
+assert.deepEqual([...ctx.plotPoint(c,105,75)],[105,75]);
 console.log('Automatic run visibility and chart drag limits passed');
+
+// Coincident peaks spread horizontally before using an additional row.
+vm.runInContext(html.slice(html.indexOf('function layoutExtrema('),html.indexOf('function draw(c,')),ctx);
+const peaks=Array.from({length:4},(_,id)=>({id,x:190,width:62}));
+assert.equal(ctx.layoutExtrema(peaks,4,200,2,null,null),2);
+for(const peak of peaks){
+ assert.ok(peak.left>=4&&peak.left+peak.width<=200);
+ for(const other of peaks.filter(o=>o!==peak&&o.row===peak.row)){
+  assert.ok(Math.abs(peak.left-other.left)>=66);
+ }
+}
+const crowded=[{id:'a',x:20,width:60},{id:'b',x:30,width:60}];
+ctx.layoutExtrema(crowded,4,100,1,'b',null);
+assert.equal(crowded.find(p=>p.row===0).id,'b');
+c.top=34;c.bottom=128;
+assert.deepEqual([...ctx.plotPoint(c,80,0)],[80,34]);
+assert.deepEqual([...ctx.plotPoint(c,80,200)],[80,128]);
+console.log('Extrema label layout and inset plot bounds passed');
