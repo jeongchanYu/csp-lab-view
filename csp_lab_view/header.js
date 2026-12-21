@@ -33,41 +33,68 @@ function theme(dark){
  $('theme').innerHTML=icon(dark?'sun':'moon')+(dark?'화이트 모드':'다크 모드');$('theme').title=dark?'화이트 모드':'다크 모드';window.dispatchEvent(new Event('appearance'))
 }
 theme(localStorage.theme==='dark');$('theme').onclick=()=>theme(!document.body.classList.contains('dark'));
-let notices=[],lastNotice=null,sound;
-function chime(){
- if(localStorage.sound==='off'||!sound)return;
- let tone=sound.createOscillator(),vol=sound.createGain();tone.connect(vol).connect(sound.destination);tone.frequency.value=720;vol.gain.value=.08;vol.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.45);tone.start();tone.stop(sound.currentTime+.46)
+let notices=[],lastNotice=null,sound,pendingTone=false;
+function playPendingTone(){
+ if(!pendingTone||localStorage.sound==='off'||sound?.state!=='running')return;
+ try{
+  const tone=sound.createOscillator(),vol=sound.createGain();
+  tone.connect(vol).connect(sound.destination);tone.frequency.value=720;
+  vol.gain.value=.08;vol.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.45);
+  tone.start();tone.stop(sound.currentTime+.46);pendingTone=false
+ }catch{ /* Keep the tone pending until the next interaction. */ }
 }
-function unlock(){if(localStorage.sound!=='off'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
-document.addEventListener('click',unlock);
+function unlock(){
+ if(localStorage.sound==='off'){pendingTone=false;return}
+ if(!window.AudioContext)return;
+ try{
+  if(!sound||sound.state==='closed'){
+   sound=new window.AudioContext();
+   sound.onstatechange=playPendingTone
+  }
+  if(sound.state==='running')playPendingTone();
+  else sound.resume().then(playPendingTone).catch(()=>{})
+ }catch{ /* Audio permission must never prevent a badge update. */ }
+}
+function chime(){
+ if(localStorage.sound==='off')return;
+ pendingTone=true;unlock()
+}
+for(const event of ['click','keydown','pointerup'])document.addEventListener(event,unlock,true);
 function bell(){let n=notices.filter(o=>o.id>+(localStorage.readNotice||0)).length;$('bell').innerHTML=icon('bell')+(n?'<b>'+n+'</b>':'');$('bell').title='읽지 않은 알림 '+n+'개'}
 let noticeRequest=0,loadedScope=null;
 async function checkNotices(){
  const scope=localStorage.noticeScope||'',request=++noticeRequest;
  if(scope!==loadedScope){
-  notices=[];lastNotice=null;loadedScope=scope;bell()
+  notices=[];lastNotice=null;pendingTone=false;loadedScope=scope;bell()
  }
  const rows=await headerApi('notices'+(scope?'?scope='+encodeURIComponent(scope):''));
  if(request!==noticeRequest||scope!==(localStorage.noticeScope||''))return;
  const changed=JSON.stringify(rows)!==JSON.stringify(notices);
  notices=rows;
  const newest=notices[0]?.id||0;
- if(lastNotice!==null&&newest>lastNotice&&newest>+(localStorage.readNotice||0))chime();
- lastNotice=Math.max(lastNotice||0,newest);bell();
+ const arrived=lastNotice!==null&&newest>lastNotice&&newest>+(localStorage.readNotice||0);
+ lastNotice=newest;bell();
+ if(arrived)chime();
  if($('noticeList')&&menu.matches(':popover-open')&&(changed||$('noticeList').dataset.scope!==scope))renderNoticeList()
 }
-function markNoticesRead(){
- localStorage.readNotice=Math.max(+(localStorage.readNotice||0),lastNotice||0);bell()
+function markNoticesRead(through){
+ if(!through)return;
+ localStorage.readNotice=Math.max(+(localStorage.readNotice||0),through);bell()
 }
 function renderNoticeList(){
  const list=$('noticeList');
  if(!list)return;
  list.dataset.scope=loadedScope;
  list.innerHTML=notices.map(noticeLink).join('')||'<p>새 알림이 없습니다.</p>';
- markNoticesRead()
+ $('readAll').hidden=!notices.some(n=>n.id>+(localStorage.readNotice||0))
 }
 window.addEventListener('storage',e=>{
- if(e.key==='readNotice')bell();
+ if(e.key==='readNotice'){
+  bell();
+  if(lastNotice<=+(localStorage.readNotice||0))pendingTone=false;
+  if($('noticeList')&&menu.matches(':popover-open'))renderNoticeList()
+ }
+ if(e.key==='sound'&&localStorage.sound==='off')pendingTone=false;
  if(e.key==='noticeScope'){
   if($('noticeList'))hideMenu();
   checkNotices()
@@ -85,21 +112,26 @@ bell();
   return '<a class="notice" href="'+esc(url)+'" onclick="hideMenu()"><div>'+dot+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+time+'</small></div></a>'
  }
 $('bell').onclick=async()=>{
+ // A background refresh, including in another tab, never acknowledges new arrivals.
+ const through=lastNotice,openedScope=loadedScope;
  const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
  const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
  const picker='<label>학습 알림 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
- showMenu($('bell'),'<div class="row"><b class="grow">알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+'<div id="noticeList"></div>');
+ showMenu($('bell'),'<div class="row"><b class="grow">알림</b><button id="readAll" type="button" hidden>모두 읽음</button><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+'<div id="noticeList"></div>');
+ $('readAll').onclick=()=>{markNoticesRead(lastNotice);renderNoticeList()};
  const select=$('noticeScope');
  if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
  select.value=scope;
  select.onchange=()=>{
   localStorage.noticeScope=select.value;
+  $('readAll').hidden=true;
   delete $('noticeList').dataset.scope;
   $('noticeList').textContent='불러오는 중…';
   return checkNotices()
  };
  $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};
- if(scope!==loadedScope)await checkNotices();else renderNoticeList()
+ if(scope===openedScope&&scope===loadedScope)markNoticesRead(through);
+ if(scope!==loadedScope||lastNotice===null)await checkNotices();else renderNoticeList()
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);window.dispatchEvent(new Event('appearance'))}
 font(+localStorage.font||100);

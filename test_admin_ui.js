@@ -63,6 +63,7 @@ async function testNoticeScope(){
   let opened=false,tones=0;
   menu.matches=()=>opened;
   context.localStorage.noticeScope='user:kim';
+  const originalChime=context.chime;
   context.chime=()=>tones++;
   context.headerApi=async path=>{
     assert.equal(path,'notices?scope=user%3Akim');
@@ -85,6 +86,42 @@ async function testNoticeScope(){
   assert.doesNotMatch(list.innerHTML,/test/);
   assert.match(nodes.get('bell').title,/0개/);
   assert.equal(tones,1);
-  console.log('Logo and notification scope passed')
+  // Leave the menu open in a second tab. Its polling must not read new arrivals.
+  context.URLSearchParams=URLSearchParams;
+  context.chime=originalChime;
+  const stopped={...training,status:'stopped',project:'Other',id:12};
+  context.headerApi=async()=>[stopped];
+  await run('checkNotices()');
+  assert.match(list.innerHTML,/중단/);
+  assert.match(nodes.get('bell').innerHTML,/<b>1<\/b>/);
+  assert.equal(context.localStorage.readNotice,undefined);
+  assert.equal(run('pendingTone'),true);
+  assert.equal(nodes.get('readAll').hidden,false);
+  context.window.AudioContext=class {
+    state='suspended';
+    async resume(){this.state='running'}
+    createOscillator(){return {frequency:{},connect:()=>({connect(){}}),start(){tones++},stop(){}}}
+    createGain(){return {gain:{exponentialRampToValueAtTime(){}}}}
+  };
+  run('unlock()');
+  await Promise.resolve();
+  assert.equal(tones,2);
+  await run('checkNotices()');
+  assert.equal(tones,2);
+  run('markNoticesRead(lastNotice);renderNoticeList()');
+  assert.equal(context.localStorage.readNotice,12);
+  assert.equal(nodes.get('readAll').hidden,true);
+  assert.match(nodes.get('bell').title,/0개/);
+  context.headerApi=async()=>[{...stopped,id:13},stopped];
+  await run('checkNotices()');
+  assert.equal(tones,3);
+  assert.equal(context.localStorage.readNotice,12);
+  assert.match(nodes.get('bell').title,/1개/);
+  context.localStorage.sound='off';
+  context.headerApi=async()=>[{...stopped,id:14},{...stopped,id:13},stopped];
+  await run('checkNotices()');
+  assert.equal(tones,3);
+  assert.match(nodes.get('bell').title,/2개/);
+  console.log('Logo, notification scope, unread stopped runs and audio recovery passed')
 }
 testNoticeScope().catch(error=>{console.error(error);process.exitCode=1});
