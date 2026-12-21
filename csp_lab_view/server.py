@@ -8,7 +8,7 @@ import os
 import re
 import secrets
 import sqlite3
-import threading
+from . import admin, history
 import time
 from contextlib import closing
 from http.cookies import SimpleCookie
@@ -18,10 +18,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.9.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.10.0-py3-none-any.whl"
 TTL = 400 * 86400
-lock = threading.Lock()
-attempts = {}
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
 
@@ -55,6 +53,8 @@ def setup():
         CREATE INDEX IF NOT EXISTS by_run ON events(project,run,step);
         CREATE INDEX IF NOT EXISTS by_project ON events(project,id);
         """)
+        history.setup(db)
+        admin.setup(db)
         if "revision" not in [r[1] for r in db.execute("PRAGMA table_info(profile)")]:
             db.execute("ALTER TABLE profile ADD COLUMN revision INTEGER DEFAULT 0")
         db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
@@ -176,6 +176,7 @@ def touch(db, project):
 
 
 def remove_project(db, project):
+    history.detach(db,project)
     for table in ("events","prefs","profile","code_files","created","notices","latest","param_edits"):
         db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
     db.execute("DELETE FROM projects WHERE name=?", (project,))
@@ -248,6 +249,7 @@ def rename(db, p, d):
         a,b = json.dumps(old),json.dumps(new)
         if not db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,a)).fetchone():
             raise ValueError
+        history.edit(db,p,a,b,d.get("status"))
         if a!=b:
             if db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",(p,b)).fetchone():
                 raise FileExistsError
@@ -270,6 +272,7 @@ def rename(db, p, d):
         if db.execute("SELECT 1 FROM projects WHERE name=?",(target,)).fetchone():
             raise FileExistsError
         db.execute("DELETE FROM owners WHERE project=? AND source='deleted'",(target,))
+        history.rename_project(db,p,target)
         db.execute("UPDATE projects SET name=? WHERE name=?",(target,p))
         for table in ("events","prefs","profile","owners","created","code_files","latest","notices","param_edits"):
             db.execute(f"UPDATE {table} SET project=? WHERE project=?",(target,p))
@@ -292,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if hasattr(self,"blocked"):
+            self.send_header("X-Blocked-Count", str(self.blocked))
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         cookie = cookie or getattr(self, "renew", None)
@@ -307,6 +312,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(page.encode(), mime="text/html")
         if self.path == "/packages/"+WHEEL and getattr(self.server,"wheel",None):
             return self.reply(self.server.wheel, mime="application/octet-stream")
+        if self.path in ("/admin","/admin/"):
+            return self.reply((ROOT/"admin.html").read_bytes(),mime="text/html")
         if self.path == "/":
             return self.reply((ROOT/"index.html").read_bytes(), mime="text/html")
         try:
@@ -316,7 +323,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({}, 400)
         except FileExistsError:
             self.reply({"error":"duplicate"},409)
-        except sqlite3.Error:
+        except (sqlite3.Error,OSError) as exc:
+            with admin.guard:
+                admin.errors.append([int(time.time()),type(exc).__name__])
             self.reply({}, 503)
 
     do_POST = do_GET
@@ -325,6 +334,14 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         post = self.command == "POST"
+        ip = self.client_address[0]
+        agent = self.headers.get("User-Agent","")[:180]
+        login = {"/api/login":"web","/api/training-session":"python","/api/admin/login":"admin"}.get(path)
+        if not admin.allow(db,ip):
+            if post and login:
+                admin.audit(db,ip,login,agent,"blocked")
+                db.commit()
+            return self.reply({},429)
         if post:
             size = int(self.headers.get("Content-Length", "0"))
             limit = 20 * 1024 * 1024 if path == "/api/log" else 4194304
@@ -333,30 +350,38 @@ class Handler(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(size))
             if not isinstance(d, dict):
                 raise ValueError
-        if post and path in ("/api/login","/api/training-session"):
-            ip = self.client_address[0]
-            with lock:
-                recent = [t for t in attempts.get(ip, []) if t > time.time()-60]
-                if len(recent) >= 8:
-                    return self.reply({}, 429)
-                attempts[ip] = recent + [time.time()]
-            if not isinstance(d.get("password"), str) or not secrets.compare_digest(digest(d["password"], salt), verifier):
-                return self.reply({}, 401)
-            with lock:
-                attempts.pop(ip, None)
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
+        sid = cookie.value if cookie else ""
+        if post and login:
+            if login=="admin" and not db.execute(
+                    "SELECT 1 FROM sessions WHERE id=? AND (expires=0 OR expires>?)",(sid,time.time())).fetchone():
+                return self.reply({},401)
+            credentials = db.execute("SELECT salt,verifier FROM settings").fetchone()
+            status = admin.verify(db,ip,login,agent,d.get("password"),
+                lambda pw: secrets.compare_digest(digest(pw,credentials[0]),credentials[1]))
+            if status!=200:
+                return self.reply({},status)
+            db.execute("BEGIN IMMEDIATE")
+            if credentials!=db.execute("SELECT salt,verifier FROM settings").fetchone():
+                return self.reply({},401)
+            if login=="admin":
+                token = secrets.token_urlsafe(32)
+                db.execute("INSERT INTO grants VALUES(?,?,?)",(admin.key(token),admin.key(sid),time.time()+900))
+                db.commit()
+                return self.reply({"token":token})
             sid = secrets.token_urlsafe(32)
             if path == "/api/training-session":
                 db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
                 db.execute("INSERT INTO training_sessions VALUES(?,?)",(sid,time.time()+43200))
+                admin.device(db,sid,login,ip,agent,True)
                 db.commit()
                 return self.reply({"token":sid})
             if d.get("remember") is True:
                 self.renew = sid
             db.execute("INSERT INTO sessions VALUES(?,?)", (sid, 0 if hasattr(self, "renew") else time.time()+86400))
+            admin.device(db,sid,login,ip,agent,True)
             db.commit()
             return self.reply({}, cookie=sid)
-        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
-        sid = cookie.value if cookie else ""
         writer = False
         if post and path=="/api/log" and self.headers.get("Authorization","").startswith("Bearer "):
             writer = db.execute("SELECT 1 FROM training_sessions WHERE token=? AND expires>?",
@@ -367,7 +392,47 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({}, 401)
             if not session[0] and path in ("/api/projects", "/api/catalog"):
                 self.renew = sid
+        admin.device(db,self.headers["Authorization"][7:] if writer else sid,
+                     "python" if writer else "web",ip,agent)
+        if post and path=="/api/admin":
+            if not admin.authorized(db,sid,self.headers.get("X-Admin","")):
+                return self.reply({},403)
+            action=d["action"]
+            if action=="snapshot":
+                start,end=int(d["start"]),int(d["end"])
+                if not 0<=start<end<10**15:
+                    raise ValueError
+                now=int(time.time()*1000)
+                history.expire(db,now)
+                db.commit()
+                result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.10.0",
+                              envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
+                return self.reply(result)
+            if action=="storage":
+                return self.reply(admin.storage(db))
+            if action=="backup":
+                return self.reply(admin.backup(db),mime="application/octet-stream")
+            if action=="vacuum":
+                db.execute("VACUUM")
+                return self.reply({})
+            db.execute("BEGIN IMMEDIATE")
+            if action=="password":
+                pw=d["newPassword"]
+                if not isinstance(pw,str) or len(pw)<8:
+                    raise ValueError
+                new_salt=secrets.token_bytes(16)
+                db.execute("UPDATE settings SET salt=?,verifier=?",(new_salt,digest(pw,new_salt)))
+                admin.revoke(db,sid,"others")
+                db.execute("DELETE FROM grants")
+            elif action=="lock":
+                db.execute("DELETE FROM grants WHERE device=?",(admin.key(sid),))
+            else:
+                admin.change(db,d,ip,sid)
+            db.commit()
+            return self.reply({})
         if post and path == "/api/logout":
+            db.execute("DELETE FROM grants WHERE device=?",(admin.key(sid),))
             db.execute("DELETE FROM sessions WHERE id=?", (sid,))
             db.commit()
             return self.reply({}, cookie="-")
@@ -408,6 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT DISTINCT json_extract(run,'$[1]') FROM owners WHERE source!='deleted' ORDER BY 1")])
         if not post and path == "/api/notices":
             now=int(time.time()*1000)
+            self.blocked = db.execute("SELECT count(*) FROM access WHERE until>?",(now//1000,)).fetchone()[0]
             if db.execute("SELECT 1 FROM latest WHERE status='running' AND stamp<? LIMIT 1",(now-75000,)).fetchone():
                 db.execute("BEGIN IMMEDIATE")
                 for p,r,t in db.execute("SELECT project,run,stamp FROM latest WHERE status='running' AND stamp<?",(now-75000,)).fetchall():
@@ -471,6 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                 for entry in batch:
                     ident = [name(entry[k]) for k in ("run","user","host")]
                     pair = (project,json.dumps(ident))
+                    history.detach(db,*pair)
                     db.execute("DELETE FROM events WHERE project=? AND run=?", pair)
                     db.execute("DELETE FROM code_files WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM prefs WHERE project=? AND kind IN ('color','overlay','detail') AND item=?",pair)
@@ -551,9 +618,14 @@ class Handler(BaseHTTPRequestHandler):
                         e["metrics"]={**original["metrics"],**e["metrics"]}
                         e["pointTime"]=original.get("pointTime",original["time"])
                         db.execute("DELETE FROM events WHERE project=? AND run=? AND step=?", (*pair, step))
+                if source not in ("sample","deleted"):
+                    history.record(db,pair,e,not owner or owner[0]!=source or (source=="manual" and start))
                 notify_status(db,*pair,e["status"],e["time"])
                 db.execute("INSERT INTO events(project,run,step,payload) VALUES(?,?,?,?)",
                            (*pair, step, json.dumps(e, ensure_ascii=False)))
+            if rows:
+                db.execute("""INSERT INTO traffic VALUES(?,?) ON CONFLICT(hour)
+                            DO UPDATE SET bytes=bytes+excluded.bytes""",(int(time.time()//3600),size))
             db.commit()
             return self.reply({"saved": len(rows)})
         if not post and path == "/api/projects":

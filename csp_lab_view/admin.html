@@ -1,0 +1,231 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관리 · CSP Lab View</title>
+<style>
+*{box-sizing:border-box}body{margin:0;--bg:#f6f6f8;--surface:white;--line:#e5e4e9;--ink:#262430;--muted:#696977;--red:#8b1835;--tint:#faedf0;--bar:#a82d4d;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,"Malgun Gothic",sans-serif}
+body.dark{color-scheme:dark;--bg:#16161b;--surface:#202027;--line:#363640;--ink:#eeeef5;--muted:#b2b1be;--tint:#442635;--red:#ff9cb2;--bar:#db6483}
+[hidden]{display:none!important}header,nav,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:12px 3vw;background:var(--surface);border-bottom:1px solid var(--line);gap:16px}header a:first-child{font-weight:800;font-size:1.23rem;color:var(--red)}
+a{text-decoration:none;color:inherit}button,select,input{background:var(--surface);border:1px solid var(--line);color:inherit;padding:8px 11px;border-radius:7px;font:inherit;max-width:100%}button,select{cursor:pointer}button:hover,nav a:hover,nav a.active{background:var(--tint);color:var(--red)}button.primary{background:#8b1835;color:white;border:none;padding:9px 15px}
+main{max-width:1650px;margin:auto;padding:26px 3vw;display:grid;grid-template-columns:158px minmax(0,1fr);gap:24px}
+nav{display:grid;align-content:start;gap:5px}nav a{border-radius:8px;padding:10px 13px;font-weight:600}
+h1,h2,p{margin:0}h1{font-size:1.55rem;letter-spacing:-.04em}h2{font-size:1.05rem;margin-bottom:13px}p,small,.muted{color:var(--muted)}p{margin:9px 0}small{font-size:.87rem}.grow{flex:1}
+#view{display:grid;gap:16px;min-width:0;margin-top:16px}article,.card,#auth{background:var(--surface);border-radius:13px;border:1px solid var(--line);padding:18px;min-width:0}
+#auth{max-width:390px;margin:12vh auto;display:grid;gap:14px;padding:30px}
+.grid,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:14px;min-width:0}
+.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.card{padding:15px}.card strong{display:block;font-size:1.36rem;margin-top:5px;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:60vh}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--surface);font-size:.92rem}td button{padding:4px 9px}td:first-child{font-weight:600}.bad,#msg{color:var(--red)}.good{color:#199779}
+.chart{display:flex;align-items:end;gap:5px;overflow:auto;height:166px;border-bottom:1px solid var(--line)}
+.col{flex:1;min-width:38px;text-align:center;font-size:.84rem}.col i{display:block;margin:4px auto 6px;background:var(--bar);max-width:44px;border-radius:4px 4px 0 0}.col small{white-space:nowrap}
+.rank{display:grid;grid-template-columns:minmax(60px,1fr) 2fr auto;align-items:center;gap:10px;margin-top:12px}.rank span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank b{background:var(--tint);height:9px;border-radius:4px}.rank i{display:block;height:100%;border-radius:4px;background:var(--bar)}
+#msg:not(:empty){padding:12px 3vw;background:var(--tint)}input[type=number]{width:96px}.tools{margin:10px 0}.heat{display:grid;grid-template-columns:36px repeat(24,1fr);gap:3px;min-width:630px;font-size:.8rem;text-align:center}.heat i{height:22px;border-radius:3px;background:var(--bar)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:15px;gap:14px}nav{display:flex}nav a{padding:6px 9px}article{padding:13px}}
+</style>
+<header><a href="/">CSP Lab View</a><span class="muted">관리</span><div class="grow"></div><a href="/">프로젝트 목록</a><button id="theme"></button><button id="lock" hidden>관리 잠금</button></header>
+<div id="msg" role="status"></div>
+<form id="auth"><h1>관리 페이지</h1><p>계속하려면 서버 비밀번호를 다시 입력하세요.</p><input id="pw" type="password" autocomplete="current-password" placeholder="서버 비밀번호" required><button class="primary">관리 페이지 열기</button><a id="home" href="/" hidden>먼저 워크스페이스에 로그인하세요 →</a></form>
+<main hidden id="app"><nav id="nav"></nav><section style="min-width:0"><div class="row"><h1 id="title"></h1><div class="grow"></div>
+<select id="period" aria-label="조회 기간"><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="0" selected>전체 기간</option><option value="-1">직접 선택</option></select>
+<span id="custom" hidden><input type="date" id="from"> ~ <input type="date" id="to"></span>
+<select id="unit" aria-label="집계 단위"><option value="10">일별</option><option value="7">월별</option><option value="4">연도별</option></select><button id="reload">↻ 새로고침</button></div>
+<div id="view"></div></section></main>
+<script>
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('ko-KR'),esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const tabs={overview:'대시보드',users:'사용자 통계',hosts:'학습 서버',projects:'프로젝트 통계',audit:'로그인 기록',devices:'접속 기기',security:'보안 관리',storage:'저장 공간',server:'서버 정보'};
+const date=t=>{let d=new Date(t);return new Date(t-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const when=t=>t?new Date(t).toLocaleString('ko-KR',{hour12:false}):'—',duration=t=>t>=3600000?Math.floor(t/3600000)+'시간 '+Math.floor(t/60000)%60+'분':t>=60000?Math.floor(t/60000)+'분 '+Math.floor(t/1000)%60+'초':(t/1000).toFixed(1)+'초';
+const bytes=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
+function theme(dark){document.body.classList.toggle('dark',dark);localStorage.theme=dark?'dark':'light';$('theme').textContent=dark?'☀ 화이트 모드':'☾ 다크 모드'}
+theme(localStorage.theme==='dark');$('theme').onclick=()=>theme(localStorage.theme!=='dark');
+document.documentElement.style.fontSize=14*(Number(localStorage.font)||100)/100+'px';
+let token='',data,store,tab,from,to,seq=0,expiry,stats,previousCPU;
+$('nav').innerHTML=Object.entries(tabs).map(([id,title])=>'<a href="#'+id+'">'+title+'</a>').join('');
+$('from').value=$('to').value=date(Date.now());
+function lock(){token='';data=store=stats=null;matches=[];$('msg').textContent='';seq++;$('view').replaceChildren();$('app').hidden=$('lock').hidden=true;$('auth').hidden=false;clearTimeout(expiry)}
+function error(e){$('msg').textContent=e.message||'요청을 처리하지 못했습니다.'}
+window.onunhandledrejection=e=>error(e.reason);
+async function api(action,extra={}){
+ let login=action==='login',res=await fetch('/api/admin'+(login?'/login':''),{method:'POST',headers:{'Content-Type':'application/json','X-Admin':token},body:JSON.stringify({action,...extra})});
+ if(res.status===401||res.status===403){lock();throw Error(login?'서버 비밀번호와 워크스페이스 로그인 상태를 확인하세요.':'관리 인증이 만료되었습니다. 다시 로그인하세요.')}
+ if(!res.ok)throw Error(res.status===429?'요청이 제한되었습니다. 잠시 후 다시 시도하세요.':'요청 실패 · 입력값을 확인하세요 ('+res.status+')');
+ return action==='backup'?res.blob():res.json()
+}
+$('auth').onsubmit=async e=>{e.preventDefault();try{
+ if((await fetch('/api/projects')).status===401){$('home').hidden=false;return}
+ token=(await api('login',{password:$('pw').value})).token;expiry=setTimeout(lock,900000);
+ $('auth').hidden=true;$('lock').hidden=$('app').hidden=false;await load()
+}finally{$('pw').value=''}};
+$('lock').onclick=async()=>{try{await api('lock')}finally{lock()}};
+window.onpagehide=lock;
+function cards(items){return '<div class="stats">'+items.map(([k,v])=>'<div class="card"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'}
+function panel(title,body){return '<article><h2>'+esc(title)+'</h2>'+body+'</article>'}
+function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.split('|').map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<p>표시할 기록이 없습니다.</p>')+'</div>'}
+function bars(title,items,format=fmt,color='var(--bar)'){
+ let max=items.reduce((m,[k,v])=>Math.max(m,v),1);
+ return panel(title,'<div class="chart">'+(items.map(([k,v])=>'<div class="col" title="'+esc(k)+' · '+esc(format(v))+'">'+esc(format(v))+'<i style="height:'+Math.round(v/max*105)+'px;background:'+color+'"></i><small>'+esc(k.length===10?k.slice(5):k)+'</small></div>').join('')||'<p>기록 없음</p>')+'</div>')
+}
+function ranks(title,items,format=duration){
+ let max=items.reduce((m,[k,v])=>Math.max(m,v),1);
+ return panel(title,'<div class="scroll">'+(items.sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="rank"><span title="'+esc(k)+'">'+esc(k)+'</span><b><i style="width:'+100*v/max+'%"></i></b>'+esc(format(v))+'</div>').join('')||'기록 없음')+'</div>')
+}
+function bucket(t){return date(t).slice(0,+$('unit').value)}
+function aggregate(rows,start,end){
+ const groups={},timeline=new Map(),seen=new Set(),heat=Array(168).fill(0),edges=[];
+ for(let k of ['total','users','hosts','projects','pairs'])groups[k]=new Map();
+ function slot(t){let k=bucket(t);if(!timeline.has(k))timeline.set(k,{runs:0,ms:0,bytes:0,success:0,failed:0});return timeline.get(k)}
+ for(let [id,p,u,h,first,last,status,estimated,a,b] of rows){
+  if(b<start||a>=end)continue;
+  a=Math.max(start,a);b=Math.min(end,b);
+  let fresh=!seen.has(id);seen.add(id);
+  if(fresh&&first>=start)slot(first).runs++;
+  if(b>a)edges.push([a,1],[b,-1]);
+  for(let t=a;t<b;){
+   let d=new Date(t),next=Math.min(b,t+3600000-d.getMinutes()*60000-d.getSeconds()*1000-d.getMilliseconds());
+   heat[((d.getDay()+6)%7)*24+d.getHours()]+=next-t;slot(t).ms+=next-t;t=next
+  }
+  for(let [k,name] of [['total','전체'],['users',u],['hosts',h],['projects',p],['pairs',JSON.stringify([u,h])]]){
+   let m=groups[k];
+   if(!m.has(name))m.set(name,{name,ms:0,busy:0,right:0,n:0,running:0,finished:0,stopped:0,failed:0,first,last,estimated:0,users:new Set(),hosts:new Map(),projects:new Set()});
+   let r=m.get(name);r.ms+=b-a;r.busy+=Math.max(0,b-Math.max(a,r.right));r.right=Math.max(r.right,b);
+   r.first=Math.min(r.first,first);r.last=Math.max(r.last,last);r.users.add(u);r.projects.add(p);r.hosts.set(h,(r.hosts.get(h)||0)+b-a);
+   if(fresh){r.n++;r[status]++;r.estimated+=estimated}
+  }
+ }
+ for(let [hour,n] of data.traffic)slot(hour*3600000).bytes+=n;
+ for(let [s,ip,k,agent,result] of data.audit)slot(s*1000)[result==='success'?'success':'failed']++;
+ let concurrent=Array(24).fill(0),count=0;
+ edges.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ for(let i=0;i<edges.length;i++){
+  let [t,delta]=edges[i];count+=delta;
+  if(count<=0)continue;
+  while(t<edges[i+1][0]){let d=new Date(t),h=d.getHours();concurrent[h]=Math.max(concurrent[h],count);t+=3600000-d.getMinutes()*60000-d.getSeconds()*1000-d.getMilliseconds()}
+ }
+ return {groups,heat,concurrent,timeline:[...timeline].sort(([a],[b])=>a.localeCompare(b))}
+}
+
+const group=k=>[...stats.groups[k].values()].sort((a,b)=>b.ms-a.ms);
+function overview(){
+ const r=group('total')[0]||{n:0,ms:0,running:0,finished:0,failed:0,stopped:0,estimated:0},series=k=>stats.timeline.map(([day,o])=>[day,o[k]]);
+ const fails=data.audit.filter(a=>a[4]!=='success').length;
+ return cards([['누적 학습 시간',duration(r.ms)],['실행 횟수',fmt(r.n)],['학습 중',r.running],['사용자',group('users').length],['학습 서버',group('hosts').length],['실패·차단 로그인',fails]])+
+ '<small>기간과 겹치는 실행을 집계합니다. 시간은 선택 기간 내 수신 구간만 포함합니다. 샘플 제외 · 기존 기록 추정 '+r.estimated+'건</small>'+
+ cards([['현재 프로젝트 (샘플 포함)',data.projects],['현재 런 (샘플 제외)',data.runs],['유효 세션',data.devices.length],['DB 용량',bytes(data.size)],['서버 가동 시간',duration((data.now-data.started)*1000)]])+
+ '<div class="grid">'+bars('새로 시작한 학습',series('runs'))+bars('시간대별 최대 동시 학습',stats.concurrent.map((v,i)=>[i+'시',v]),fmt,'#4377b6')+
+ ranks('실행 상태 비율',[['완료',r.finished],['실패',r.failed],['중단',r.stopped],['학습 중',r.running]],n=>n+'건 · '+(100*n/(r.n||1)).toFixed(1)+'%')+
+ bars('학습 데이터 수신량',series('bytes'),bytes,'#29877b')+bars('로그인 성공',series('success'),fmt,'#29877b')+bars('로그인 실패·차단',series('failed'))+
+ ranks('프로젝트별 저장량 · 현재',store.map(([p,a,b])=>[p,a+b]),bytes)+ranks('서버별 누적 학습 시간',group('hosts').map(r=>[r.name,r.ms]))+'</div>'+
+ panel('기간별 학습 통계',table('기간|시작 횟수|누적 학습 시간|데이터 수신량',stats.timeline.slice().reverse().map(([d,x])=>[d,x.runs,duration(x.ms),bytes(x.bytes)])))
+}
+function breakdown(k){
+ let list=group(k),hosts=k==='hosts',users=k==='users';
+ let html='<div class="grid">'+ranks('누적 학습 시간',list.map(r=>[r.name,r.ms]))+ranks('실행 횟수',list.map(r=>[r.name,r.n]),fmt)+'</div>';
+ html+=panel(tabs[k],table((hosts?'서버':users?'사용자':'프로젝트')+'|누적 학습|'+(hosts?'실제 가동|':'')+'실행|학습 중|완료|실패|중단|실패율|최초 학습|최근 신호|'+(users?'주 사용 서버|프로젝트':'사용자'),
+ list.map(r=>[esc(r.name),duration(r.ms),...(hosts?[duration(r.busy)]:[]),r.n,r.running,r.finished,r.failed,r.stopped,(100*r.failed/r.n).toFixed(1)+'%',when(r.first),when(r.last),...(users?[esc([...r.hosts].sort((a,b)=>b[1]-a[1])[0][0]),esc([...r.projects].join(', '))]:[esc([...r.users].join(', '))])])));
+ if(hosts||users)html+=panel('사용자 × 학습 서버',table('사용자|서버|누적 학습|실행|완료|실패|중단|최근 신호',group('pairs').map(r=>[...JSON.parse(r.name).map(esc),duration(r.ms),r.n,r.finished,r.failed,r.stopped,when(r.last)])));
+ if(hosts){
+  let max=Math.max(1,...stats.heat);
+  html+=panel('전체 서버 · 요일과 시간별 누적 학습','<p>동시 학습은 각각 더하고, 실제 가동 시간은 서버별로 겹친 구간을 한 번만 계산합니다.</p><div class="scroll"><div class="heat"><span></span>'+Array.from({length:24},(_,i)=>'<span>'+i+'</span>').join('')+stats.heat.map((v,i)=>(i%24?'':'<b>'+'월화수목금토일'[Math.floor(i/24)]+'</b>')+'<i title="'+(i%24)+'시 · '+duration(v)+'" style="opacity:'+(0.07+.93*v/max)+'"></i>').join('')+'</div></div>')
+ }
+ return html
+}
+const kinds={web:'웹',python:'Python',admin:'관리'},results={success:'성공',failed:'실패',blocked:'차단'};
+const button=(label,action,i='')=>'<button data-act="'+action+'" data-i="'+i+'">'+label+'</button>';
+function auditPanel(){
+ return panel('로그인 시도 · '+data.audit.length+'건','<div class="tools"><input id="search" placeholder="IP 또는 접속 환경 검색"><select id="result"><option value="">모든 결과</option><option value="success">성공</option><option value="failed">실패</option><option value="blocked">차단</option></select>'+button('CSV 다운로드','csv')+'</div><div id="records"></div>')
+}
+let matches=[],shown=100;
+function auditRows(){
+ let q=$('search').value.toLowerCase(),res=$('result').value,counts=new Map();
+ for(let row of data.audit)if(row[4]==='failed')counts.set(row[1],(counts.get(row[1])||0)+1);
+ matches=data.audit.filter(r=>(!res||res===r[4])&&(r[1]+' '+r[3]).toLowerCase().includes(q));
+ $('records').innerHTML=table('시간|IP|방식|결과|기간 내 IP 실패|관리|접속 환경',matches.slice(0,shown).map(([t,ip,k,agent,v],i)=>[when(t*1000),esc(ip),kinds[k],'<b class="'+(v==='success'?'good':'bad')+'">'+results[v]+'</b>',counts.get(ip)||0,ip===data.ip?'현재 IP':button('차단','deny',i),esc(agent)]))+(matches.length>shown?button('100건 더 보기','more'):'')
+}
+function devices(){
+ return panel('유효한 세션 · '+data.devices.length+'개','<div class="tools">'+button('현재 기기 외 모두 로그아웃','others')+'</div><p>Python 세션을 해제하면 학습 서버의 전송이 중단될 수 있습니다. 마지막 활동은 30초 단위로 기록합니다.</p>'+
+ table('접속 IP|유형|최초 로그인|마지막 활동|유효 기간|관리|환경',data.devices.map((d,i)=>[esc(d.info[0]),kinds[d.kind],when(d.info[2]*1000),when(d.info[3]*1000),d.expires?when(d.expires*1000):'로그인 유지',d.current?'현재 기기':button('로그아웃','revoke',i),esc(d.info[1])])))
+}
+function security(){
+ const cfg=data.config;
+ return panel('IP 접근 관리','<p>현재 IP '+esc(data.ip)+' · 신뢰 IP는 요청 횟수 및 로그인 실패 제한에서 제외됩니다.</p><form id="ipForm" class="tools"><input name="ip" required placeholder="IP 주소"><select name="policy"><option value="deny">차단</option><option value="trust">신뢰</option><option value="">제한 해제</option></select><button>적용</button></form>'+
+ table('IP|실패 횟수|상태|제한 해제 시각|관리',data.access.filter(r=>r[1]||r[2]).map(r=>[esc(r[0]),r[2],r[1]==='trust'?'신뢰':r[1]==='deny'?'수동 차단':r[3]>data.now?'자동 차단':'관찰',r[3]>data.now?when(r[3]*1000):'—',button('초기화','allow',data.access.indexOf(r))])))+
+ '<div class="grid">'+panel('자동 차단 및 기록 보관','<form id="policy">'+cfg.rules.map(([n,s],i)=>'<div class="tools"><input type="number" min="1" required name="n'+i+'" value="'+n+'">회 실패 시 <input type="number" min="1" required name="s'+i+'" value="'+s+'">초 차단</div>').join('')+
+ '<p>실패 횟수는 오름차순으로 입력하세요. 로그인 성공 시 초기화됩니다.</p><p>IP당 분당 요청 <input type="number" min="60" name="limit" value="'+cfg.limit+'">회</p><p>기록 보관 <input type="number" min="1" name="days" value="'+cfg.days+'">일</p><button class="primary">설정 저장</button></form>')+
+ panel('공용 비밀번호 변경','<form id="password"><p>변경하면 다른 웹·학습 세션이 모두 해제됩니다.</p>'+(data.envPassword?'<p class="bad">서버 환경 변수 CSP_LAB_VIEW_PASSWORD도 변경하세요. 재시작 시 환경 변수 값이 적용됩니다.</p>':'')+'<p><input name="pw" type="password" placeholder="새 비밀번호" autocomplete="new-password" required minlength="8"></p><p><input name="again" type="password" placeholder="새 비밀번호 확인" autocomplete="new-password" required></p><button>비밀번호 변경</button></form>')+'</div>'
+}
+function storage(){
+ return cards([['DB 및 WAL',bytes(data.size)],['디스크 전체',bytes(data.disk[0])],['사용 중',bytes(data.disk[1])],['남은 공간',bytes(data.disk[2])]])+
+ panel('프로젝트별 데이터 크기',table('프로젝트|지표 및 실행 정보|첨부 파일|합계',store.map(([p,a,b])=>[esc(p),bytes(a),bytes(b),bytes(a+b)])))+
+ panel('데이터 관리','<p>백업은 코드 파일과 로그인 기록을 포함합니다. 비밀번호와 세션은 제외되며 복원 시 비밀번호 설정이 필요합니다.</p><div class="tools">'+button('DB 백업 다운로드','backup')+button('빈 공간 회수','vacuum')+button('로그인 기록 삭제','clearAudit')+button('누적 학습 통계 초기화','resetStats')+'</div>')
+}
+function serverInfo(){
+ let cpu=previousCPU&&data.now>previousCPU[0]?((data.cpu[0]-previousCPU[1])*100/(data.now-previousCPU[0])).toFixed(1)+'%':'다음 갱신 시 표시';
+ previousCPU=[data.now,data.cpu[0]];
+ return cards([['CSP Lab View',data.version],['Python',data.python],['프로세스 CPU',cpu],['프로세스 RAM',data.cpu[1]?bytes(data.cpu[1]):'psutil 필요'],['최근 1분 요청/초',data.rate.toFixed(2)]])+
+ panel('서버 환경','<p>'+esc(data.os)+'</p><p>시작 '+when(data.started*1000)+' · 가동 '+duration((data.now-data.started)*1000)+'</p>')+panel('최근 DB 및 파일 오류',table('시각|유형',data.errors.slice().reverse().map(([t,e])=>[when(t*1000),esc(e)])))
+}
+
+function render(){
+ stats=aggregate(data.history,from,to);
+ $('view').innerHTML=({overview,audit:auditPanel,devices,security,storage,server:serverInfo}[tab]||(()=>breakdown(tab)))();
+ if(tab==='audit'){shown=100;auditRows();$('search').oninput=$('result').onchange=()=>{shown=100;auditRows()}}
+ for(let el of document.querySelectorAll('.chart'))el.scrollLeft=el.scrollWidth;
+ const blocked=data.access.filter(a=>a[3]>data.now);
+ $('msg').textContent=blocked.length?'자동 차단된 IP '+blocked.length+'개 · 보안 관리에서 확인하세요.':''
+}
+async function load(){
+ if(!token)return;
+ let serial=++seq,k=location.hash.slice(1);tab=Object.hasOwn(tabs,k)?k:'overview';
+ $('title').textContent=tabs[tab];$('msg').textContent='';
+ for(let a of $('nav').children)a.classList.toggle('active',a.hash==='#'+tab);
+ let period=+$('period').value,day=new Date();day.setHours(0,0,0,0);
+ let end=new Date(day);end.setDate(end.getDate()+1);
+ day.setDate(day.getDate()+1-period);
+ from=period<0?new Date($('from').value+'T00:00:00').getTime():period?day.getTime():0;
+ if(period<0){end=new Date($('to').value+'T00:00:00');end.setDate(end.getDate()+1)}
+ to=end.getTime();
+ let ranged=['overview','audit','users','hosts','projects'].includes(tab);
+ $('period').hidden=!ranged;$('custom').hidden=!ranged||period>=0;$('unit').hidden=tab!=='overview';
+ if(!ranged){from=0;to=Date.now()+1}
+ $('view').textContent='불러오는 중…';
+ if(!(to>from)){ $('view').textContent='조회 기간을 확인하세요.';return }
+ let d=await api('snapshot',{start:from,end:to,view:tab}),s=['overview','storage'].includes(tab)?await api('storage'):[];
+ if(serial!==seq)return;
+ data=d;store=s;render()
+}
+window.onhashchange=load;
+$('reload').onclick=$('period').onchange=$('from').onchange=$('to').onchange=load;
+$('unit').onchange=()=>{if(data)render()};
+function save(blob,name){
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+$('view').onclick=async e=>{
+ let {act,i}=e.target.dataset;if(!act)return;
+ if(act==='more'){shown+=100;auditRows();return}
+ if(act==='csv'){
+  const quote=v=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';
+  let rows=matches.map(([t,ip,k,a,v])=>[when(t*1000),ip,kinds[k],results[v],a].map(quote).join(','));
+  return save(new Blob(['\ufeff시간,IP,방식,결과,접속 환경\r\n'+rows.join('\r\n')],{type:'text/csv'}),'logins.csv')
+ }
+ if(act==='backup')return save(await api('backup'),'runs-'+date(Date.now())+'.db');
+ if(act==='resetStats'){
+  if(prompt('삭제된 런을 포함한 누적 학습 통계가 영구 삭제됩니다. 진행하려면 초기화 를 입력하세요.')!=='초기화')return
+ }else if(!confirm(({clearAudit:'모든 로그인 기록을 삭제할까요?',vacuum:'작업 중 학습 데이터 저장이 지연될 수 있습니다. 빈 공간을 회수할까요?',allow:'이 IP의 접근 설정을 초기화할까요?',deny:'이 IP를 차단할까요?',revoke:'선택한 세션을 종료할까요?',others:'다른 모든 세션을 종료할까요?'})[act]))return;
+ if(['deny','allow'].includes(act))await api('ip',{ip:act==='deny'?matches[i][1]:data.access[i][0],policy:act==='deny'?'deny':''});
+ else if(['revoke','others'].includes(act))await api('revoke',{id:act==='others'?'others':data.devices[i].id});
+ else await api(act);
+ await load()
+};
+$('view').onsubmit=async e=>{
+ e.preventDefault();let form=e.target,d=Object.fromEntries(new FormData(form));
+ if(form.id==='password'){
+  if(d.pw!==d.again)throw Error('두 비밀번호가 다릅니다.');
+  if(!confirm('공용 비밀번호를 변경하고 다른 기기를 로그아웃할까요?'))return;
+  await api('password',{newPassword:d.pw});lock();$('msg').textContent='변경한 비밀번호로 다시 인증하세요.';return
+ }
+ if(form.id==='policy'){
+  if(+d.days<data.config.days&&!confirm('보관 기간을 초과한 기록은 즉시 삭제됩니다. 계속할까요?'))return;
+  await api('policy',{config:{limit:+d.limit,days:+d.days,rules:[0,1,2,3].map(i=>[+d['n'+i],+d['s'+i]])}})
+ }else await api('ip',d);
+ await load()
+};
+setInterval(()=>{if(token&&tab==='server'&&!document.hidden)load()},10000)
+</script></html>
