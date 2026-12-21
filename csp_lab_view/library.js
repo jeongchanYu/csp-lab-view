@@ -1,3 +1,6 @@
+const lockBody='M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM12 15v2';
+paths.locked='M7 10V7a5 5 0 0 1 10 0v3'+lockBody;
+paths.unlocked='M7 10V7a5 5 0 0 1 10 0'+lockBody;
 function runMeta(r){return pref('metadata',r.id,{locked:false,note:'',tags:[]})}
 async function runAction(r,action,extra={}){
  await saving;
@@ -22,7 +25,7 @@ async function downloadRun(r,paths){
  a.href=URL.createObjectURL(await res.blob());a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function transferForm(r,copy){
- editor(copy?'런 복제':'다른 프로젝트로 이동','<form id="transferForm"><p>'+esc(project+' / '+r.name)+'</p><label>대상 프로젝트<select id="destination" required>'+projects.filter(p=>copy||p!==project).map(p=>'<option '+(p===project?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select></label>'+
+ editor(copy?'런 복제':'런 이동','<form id="transferForm"><p>'+esc(project+' / '+r.name)+'</p><label>대상 프로젝트<select id="destination" required>'+projects.filter(p=>copy||p!==project).map(p=>'<option '+(p===project?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select></label>'+
  (copy?'<label>새 런 이름<input id="copyName" required maxlength="160" value="'+esc(r.name.slice(0,155)+' 복사')+'"></label>'+[['metrics','지표와 차트'],['params','파라미터'],['files','코드 파일과 폴더']].map(([k,t])=>'<label><input type="checkbox" name="'+k+'" checked>'+t+'</label>').join('')+'<p>메모와 태그는 함께 복사합니다. 누적 학습 시간은 늘어나지 않습니다.</p>':'<p>학습 신호는 이동한 런으로 연결됩니다.</p>')+
  '<button class="main">'+(copy?'복제':'이동')+'</button></form>');
  $('transferForm').onsubmit=async e=>{
@@ -46,25 +49,27 @@ function runTools(r){
  const note=document.createElement('div');note.className='runNote';
  note.innerHTML=info.tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')+
  (info.note?'<p>'+esc(info.note)+'</p>':'')+'<button class="tiny" '+(locked?'disabled':'')+'>메모 · 태그 편집</button>';
- note.querySelector('button').onclick=()=>notesForm(r);$('runInfo').prepend(note);
- const bar=document.createElement('div');bar.className='row runActions';
- bar.innerHTML='<button id="lockRun">'+(locked?'🔒 잠금 해제':'런 잠금')+'</button><button id="manageRun">런 관리 ▾</button>';
- $('modal').querySelector('h2').after(bar);
+ note.querySelector('button').onclick=()=>notesForm(r);$('runInfo').querySelector('h3').before(note);
+ const lock=document.createElement('button');
+ lock.id='lockRun';lock.className='icon runLock';
+ lock.title=locked?'런 잠금 해제':'런 잠금';
+ lock.setAttribute('aria-label',lock.title);
+ lock.setAttribute('aria-pressed',String(locked));
+ lock.innerHTML=icon(locked?'locked':'unlocked');
+ $('rename').after(lock);
  $('lockRun').onclick=async()=>{
   if(!confirm(r.name+(locked?' 런의 잠금을 해제할까요?':' 런을 잠글까요? 수정·삭제와 새 학습의 덮어쓰기가 차단되며 현재 학습은 계속 기록됩니다.')))return;
   await runAction(r,'lock',{locked:!locked});await reloadRun(r,new URLSearchParams(location.hash.split('?')[1]).get('tab')||'info')
  };
  $('manageRun').onclick=()=>{
   const actions=[
-   ['메모 · 태그 편집',()=>notesForm(r),locked],
    ['런 복제',()=>transferForm(r,true)],
-   ['다른 프로젝트로 이동',()=>projects.length>1?transferForm(r,false):alert('먼저 다른 프로젝트를 생성하세요.'),locked],
+   ['런 이동',()=>projects.length>1?transferForm(r,false):alert('먼저 다른 프로젝트를 생성하세요.'),locked],
    ['변경 이력',async()=>{
     let rows=await runAction(r,'changes');
     editor('변경 이력 · '+r.name,'<div class="changes">'+(rows.map(([t,ip,message])=>'<p><small>'+esc(new Date(t).toLocaleString()+' · '+ip)+'</small><br>'+esc(message)+'</p>').join('')||'<p>저장된 변경 이력이 없습니다.</p>')+'</div>')
    }],
    ['런 전체 다운로드 · ZIP',()=>downloadRun(r)],
-   ['휴지통 열기',()=>location.assign('/admin#trash')],
    ['런 삭제',async()=>{
     if(!confirm(r.name+' 런 1개와 지표·파일을 휴지통으로 보낼까요?'))return;
     await api('delete',{project,...identity(r)});runs.delete(r.id);closeDetail();navigate(project);render()
@@ -104,7 +109,7 @@ function metricTools(r,selected){
  area.querySelectorAll('#oneMetric,#importCSV').forEach(b=>b.disabled=locked);
  if(!$('metricName'))return;
  const actions=document.createElement('div');actions.className='row metricActions';
- actions.innerHTML='<button>여러 지표 편집</button><button>이름 변경</button><button>지표 복제</button><button>선택 삭제</button><button>범위 삭제</button><button class="danger">지표 삭제</button><button class="danger">전체 지표 삭제</button>';
+ actions.innerHTML='<button>여러 지표 편집</button><button>이름 변경</button><button>지표 복제</button><button class="danger">선택 삭제</button><button class="danger">범위 삭제</button><button class="danger">지표 삭제</button><button class="danger">전체 지표 삭제</button>';
  area.firstElementChild.after(actions);
  const commands=[()=>workbook(r),k=>editMetricName(r,k,false),k=>editMetricName(r,k,true),k=>deleteValues(r,k,[...selected]),k=>rangeForm(r,k),k=>deleteValues(r,k),()=>deleteValues(r,null)];
  [...actions.children].forEach((b,i)=>{b.disabled=locked&&i>0;b.onclick=()=>commands[i]($('metricName').value)});
@@ -204,9 +209,9 @@ function fileTree(area,r,names,dirs,files,version,refreshFiles){
    await change(source?'fileMove':'folder',{source,target});$('editor').close()
   }
  }
- const actions=[['새 폴더',()=>pathInput(),locked],['선택 ZIP',()=>downloadRun(r,group(chosen()))],['전체 ZIP',()=>downloadRun(r,null)],['선택 삭제',()=>remove(chosen()),locked],['전체 삭제',()=>remove(allPaths),locked]];
- for(const [label,fn,disable] of actions){
-  const b=document.createElement('button');b.textContent=label;b.disabled=!!disable;b.onclick=async()=>fn();toolbar.append(b)
+ const actions=[['새 폴더',()=>pathInput(),locked],['선택 ZIP',()=>downloadRun(r,group(chosen()))],['전체 ZIP',()=>downloadRun(r,null)],['선택 삭제',()=>remove(chosen()),locked,true],['전체 삭제',()=>remove(allPaths),locked,true]];
+ for(const [label,fn,disable,danger] of actions){
+  const b=document.createElement('button');b.textContent=label;b.classList.toggle('danger',!!danger);b.disabled=!!disable;b.onclick=async()=>fn();toolbar.append(b)
  }
  const checks=[...area.querySelectorAll('[data-check]')];
  checks.forEach(c=>c.onchange=()=>{
@@ -229,9 +234,9 @@ function fileTree(area,r,names,dirs,files,version,refreshFiles){
   const path=allPaths[el.dataset.path];
   el.oncontextmenu=e=>{
    e.preventDefault();
-   const options=[['이름 변경 · 이동',()=>pathInput(path),locked],['ZIP 다운로드',()=>downloadRun(r,[path])],['삭제',()=>remove([path]),locked]];
+   const options=[['이름 변경 · 이동',()=>pathInput(path),locked],['ZIP 다운로드',()=>downloadRun(r,[path])],['삭제',()=>remove([path]),locked,true]];
    if(path.endsWith('/'))options.unshift(['새 폴더',()=>pathInput('',path),locked]);
-   showMenu(el,options.map(([k,fn,disable])=>'<button '+(disable?'disabled':'')+'>'+k+'</button>').join(''));
+   showMenu(el,options.map(([k,fn,disable,danger])=>'<button '+(danger?'class="danger" ':'')+(disable?'disabled':'')+'>'+k+'</button>').join(''));
    [...menu.children].forEach((b,i)=>b.onclick=()=>{hideMenu();return options[i][1]()})
   };
   el.ondragstart=e=>{if(locked){e.preventDefault();return}moving=path;e.dataTransfer.setData('text/plain',path);e.dataTransfer.effectAllowed='move'};
