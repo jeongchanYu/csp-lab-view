@@ -897,7 +897,10 @@ function card(k,board,spec){
  function select(e,end){
  let x=e.offsetX,y=e.offsetY;if(!start){draw(c,[x,y]);return}
  if(start.pan){zoom(c,start.dx.map(v=>v+(start.x-x)/c.sx),start.dy.map(v=>v+(y-start.y)/c.sy));return}
- let hor=Math.abs(x-start.x)>6,ver=Math.abs(y-start.y)>6;
+ const dx=Math.abs(x-start.x),dy=Math.abs(y-start.y),distance=Math.max(dx,dy);
+ // Allow more drift on long drags, while keeping short diagonal selections possible.
+ const tolerance=Math.min(distance/2,32,Math.max(16,distance*.15));
+ const hor=distance>6&&dx>tolerance,ver=distance>6&&dy>tolerance;
  if(end){let sorted=(a,b)=>[Math.min(a,b),Math.max(a,b)];if(hor||ver)zoom(c,hor?sorted(c.ix(start.x),c.ix(x)):null,ver?sorted(c.iy(y),c.iy(start.y)):null);else draw(c);return}
  draw(c);let g=c.ctx;g.fillStyle='#b2395c30';g.strokeStyle='#b43f62';
  let box=[hor?start.x:48,ver?start.y:10,hor?x-start.x:a.clientWidth-63,ver?y-start.y:a.clientHeight-48];if(hor||ver){g.fillRect(...box);g.strokeRect(...box)}
