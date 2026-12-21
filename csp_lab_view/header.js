@@ -5,7 +5,17 @@ const adminPage=!!document.querySelector('header[data-admin]');
 document.querySelector('header').innerHTML='<div class="brand"></div><a id="adminLink" class="headerLink" href="/admin" hidden><i data-i="settings"></i>관리</a><div class="sep"></div><a href="/" id="adminBack" class="headerLink" hidden><i data-i="folder"></i>프로젝트 목록</a><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button>';
 $('adminBack').hidden=!adminPage;
 paths.settings='M19.53 9.98L21.85 10.26L21.85 13.74L19.53 14.02L18.75 15.90L20.19 17.74L17.74 20.19L15.90 18.75L14.02 19.53L13.74 21.85L10.26 21.85L9.98 19.53L8.10 18.75L6.26 20.19L3.81 17.74L5.25 15.90L4.47 14.02L2.15 13.74L2.15 10.26L4.47 9.98L5.25 8.10L3.81 6.26L6.26 3.81L8.10 5.25L9.98 4.47L10.26 2.15L13.74 2.15L14.02 4.47L15.90 5.25L17.74 3.81L20.19 6.26L18.75 8.10Z M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0';
-for(let el of document.querySelectorAll('.brand')){el.innerHTML='<a href="" class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect x="0.5" y="0.5" width="35" height="35" rx="8" stroke="#dedee4" fill="white"/><g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8"><path d="M4 18H32" stroke="#da3045"/><path d="M11 6L25 30" stroke="#2876dd"/><path d="M11 30L25 6" stroke="#15a16b"/></g></svg><span>CSP Lab View</span></a>';el.firstChild.onclick=e=>{el.firstChild.href=location.href;if(!e.ctrlKey&&!e.metaKey){e.preventDefault();location.reload()}}}
+for(let el of document.querySelectorAll('.brand')){el.innerHTML='<a href="" class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect x="0.5" y="0.5" width="35" height="35" rx="8" stroke="#dedee4" fill="white"/><g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8"><path d="M4 18H32" stroke="#da3045"/><path d="M11 6L25 30" stroke="#2876dd"/><path d="M11 30L25 6" stroke="#15a16b"/></g></svg><span>CSP Lab View</span></a>';el.firstChild.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();location.reload()}}}
+function syncLogoLinks(){
+ for(const link of document.querySelectorAll('.brand .logo'))link.href=location.href
+}
+function replaceRoute(url){
+ history.replaceState(null,'',url);
+ syncLogoLinks()
+}
+syncLogoLinks();
+window.addEventListener('hashchange',syncLogoLinks);
+window.addEventListener('pageshow',syncLogoLinks);
 paths.pin='M8 3H16L15 11L19 15H5L9 11ZM12 15V22';paths.bell='M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3ZM10 21H14';
 Object.assign(paths,{moon:'M21 14A9 9 0 0 1 10 3A9 9 0 1 0 21 14Z',sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',filter:'M3 5H21L14 13V19L10 21V13Z',edit:'M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10',sliders:'M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M10 4V8M17 10V14M8 16V20',grip:'M8 5H9M15 5H16M8 12H9M15 12H16M8 19H9M15 19H16',cube:'M12 2L22 7V17L12 22L2 17V7ZM2 7L12 12L22 7M12 12V22',activity:'M2 12H7L10 3L14 21L17 12H22',flask:'M8 3H16M10 3V9L3 20Q3 21 5 21H19Q21 21 21 20L14 9V3M7 14H17',chart:'M3 3V21H22M7 16L12 10L15 13L21 5',star:'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',trash:'M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17'});
 for(let el of document.querySelectorAll('[data-i]'))el.innerHTML=icon(el.dataset.i);
@@ -31,17 +41,39 @@ function chime(){
 function unlock(){if(localStorage.sound!=='off'&&window.AudioContext){sound??=new AudioContext();sound.resume()}}
 document.addEventListener('click',unlock);
 function bell(){let n=notices.filter(o=>o.id>+(localStorage.readNotice||0)).length;$('bell').innerHTML=icon('bell')+(n?'<b>'+n+'</b>':'');$('bell').title='읽지 않은 알림 '+n+'개'}
-async function checkNotices(){notices=await headerApi('notices');let n=notices[0]?.id||0;if(lastNotice!==null&&notices.some(o=>o.id>lastNotice&&audible(o)))chime();lastNotice=n;bell()}
-bell();
-function audible(o){
- if(o.security)return true;
- const scope=localStorage.noticeScope;
- return !scope||scope==='project:'+o.project||scope==='user:'+o.run[1]
+let noticeRequest=0,loadedScope=null;
+async function checkNotices(){
+ const scope=localStorage.noticeScope||'',request=++noticeRequest;
+ if(scope!==loadedScope){
+  notices=[];lastNotice=null;loadedScope=scope;bell()
+ }
+ const rows=await headerApi('notices'+(scope?'?scope='+encodeURIComponent(scope):''));
+ if(request!==noticeRequest||scope!==(localStorage.noticeScope||''))return;
+ const changed=JSON.stringify(rows)!==JSON.stringify(notices);
+ notices=rows;
+ const newest=notices[0]?.id||0;
+ if(lastNotice!==null&&newest>lastNotice&&newest>+(localStorage.readNotice||0))chime();
+ lastNotice=Math.max(lastNotice||0,newest);bell();
+ if($('noticeList')&&menu.matches(':popover-open')&&(changed||$('noticeList').dataset.scope!==scope))renderNoticeList()
 }
-$('bell').onclick=async()=>{
- const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
- const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
- const picker='<label>학습 알림 소리 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
+function markNoticesRead(){
+ localStorage.readNotice=Math.max(+(localStorage.readNotice||0),lastNotice||0);bell()
+}
+function renderNoticeList(){
+ const list=$('noticeList');
+ if(!list)return;
+ list.dataset.scope=loadedScope;
+ list.innerHTML=notices.map(noticeLink).join('')||'<p>새 알림이 없습니다.</p>';
+ markNoticesRead()
+}
+window.addEventListener('storage',e=>{
+ if(e.key==='readNotice')bell();
+ if(e.key==='noticeScope'){
+  if($('noticeList'))hideMenu();
+  checkNotices()
+ }
+});
+bell();
  function noticeLink(n){
   const dot=n.id>+(localStorage.readNotice||0)?'● ':'',time=new Date(n.time).toLocaleString();
   if(n.security){
@@ -52,11 +84,22 @@ $('bell').onclick=async()=>{
   const url=(adminPage?'/':'')+routeURL(n.project,JSON.stringify(n.run));
   return '<a class="notice" href="'+esc(url)+'" onclick="hideMenu()"><div>'+dot+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+time+'</small></div></a>'
  }
- showMenu($('bell'),'<div class="row"><b class="grow">알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+(notices.map(noticeLink).join('')||'<p>새 알림이 없습니다.</p>'));
+$('bell').onclick=async()=>{
+ const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
+ const group=(label,type,items)=>'<optgroup label="'+label+'">'+items.map(x=>'<option value="'+esc(type+':'+x)+'">'+label+' · '+esc(x)+'</option>').join('')+'</optgroup>';
+ const picker='<label>학습 알림 대상 <select style="max-width:220px" id="noticeScope"><option value="">모든 프로젝트</option>'+group('프로젝트','project',projects)+group('사용자','user',users)+'</select></label>';
+ showMenu($('bell'),'<div class="row"><b class="grow">알림</b><label><input id="sound" type="checkbox" '+(localStorage.sound!=='off'?'checked':'')+'>소리</label></div>'+picker+'<div id="noticeList"></div>');
  const select=$('noticeScope');
  if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
- select.value=scope;select.onchange=()=>{localStorage.noticeScope=select.value};
- $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};localStorage.readNotice=lastNotice||0;bell()
+ select.value=scope;
+ select.onchange=()=>{
+  localStorage.noticeScope=select.value;
+  delete $('noticeList').dataset.scope;
+  $('noticeList').textContent='불러오는 중…';
+  return checkNotices()
+ };
+ $('sound').onchange=e=>{localStorage.sound=e.target.checked?'on':'off';unlock();chime()};
+ if(scope!==loadedScope)await checkNotices();else renderNoticeList()
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);window.dispatchEvent(new Event('appearance'))}
 font(+localStorage.font||100);

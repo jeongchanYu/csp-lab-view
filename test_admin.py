@@ -60,6 +60,27 @@ class AdminTest(unittest.TestCase):
         self.post("logout")
         self.assertDenied(401,self.snapshot)
 
+    def test_notice_filters(self):
+        from urllib.parse import urlencode
+        with closing(sqlite3.connect(self.path)) as db, db:
+            def add(project,user):
+                db.execute("INSERT INTO notices(project,run,status,stamp) VALUES(?,?,?,?)",
+                           (project,json.dumps(["r",user,"pc"]),"finished",int(time.time()*1000)))
+            add("실험: A","kim+test")
+            add("실험: A","lee")
+            for i in range(105):
+                add("other","park")
+            server.admin.security_notice(db,"192.0.2.10","login_failures",3)
+        def filtered(scope):
+            return self.get("notices?"+urlencode(dict(scope=scope)))
+        self.assertEqual(len(self.get("notices")),100)
+        rows=filtered("project:실험: A")
+        self.assertTrue(rows[0]["security"])
+        self.assertEqual([row["run"][1] for row in rows[1:]],["lee","kim+test"])
+        self.assertEqual(filtered("user:kim+test"),[rows[0],rows[2]])
+        self.assertEqual(filtered("project:missing"),[rows[0]])
+        self.assertDenied(400,lambda:filtered("unknown:other"))
+
     def test_rate_notice(self):
         from csp_lab_view import admin
         with closing(sqlite3.connect(self.path)) as db, db:

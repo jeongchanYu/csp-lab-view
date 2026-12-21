@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.11.1-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.11.2-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -39,6 +39,8 @@ def setup():
         CREATE TABLE IF NOT EXISTS training_sessions(token TEXT PRIMARY KEY, expires INTEGER);
         CREATE TABLE IF NOT EXISTS latest(project TEXT,run TEXT,status TEXT,stamp INTEGER,PRIMARY KEY(project,run));
         CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,run TEXT,status TEXT,stamp INTEGER);
+        CREATE INDEX IF NOT EXISTS notices_project ON notices(project,id);
+        CREATE INDEX IF NOT EXISTS notices_user ON notices(json_extract(run,'$[1]'),id);
         CREATE INDEX IF NOT EXISTS live_status ON latest(status,stamp);
         CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS flags(key TEXT PRIMARY KEY);
@@ -437,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.11.1",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.11.2",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -505,9 +507,20 @@ class Handler(BaseHTTPRequestHandler):
                 for p,r,t in db.execute("SELECT project,run,stamp FROM latest WHERE status='running' AND stamp<?",(now-75000,)).fetchall():
                     notify_status(db,p,r,"stopped",t+75000)
                 db.commit()
+            scope=parse_qs(url.query).get("scope",[""])[0]
+            sql="SELECT * FROM notices"
+            args=()
+            if scope:
+                kind,_,value=scope.partition(":")
+                if kind not in ("project","user"):
+                    raise ValueError
+                field="project" if kind=="project" else "json_extract(run,'$[1]')"
+                # Keep security warnings visible regardless of the training filter.
+                sql+=f" WHERE project='' OR {field}=?"
+                args=(name(value),)
             return self.reply([dict(id=i,project=p,run=json.loads(r),status=s,time=t) if p else
                                dict(id=i,security=True,ip=json.loads(r)[0],count=json.loads(r)[1],status=s,time=t)
-                               for i,p,r,s,t in db.execute("SELECT * FROM notices ORDER BY id DESC LIMIT 100")])
+                               for i,p,r,s,t in db.execute(sql+" ORDER BY id DESC LIMIT 100",args)])
         if not post and path == "/api/catalog":
             rows = db.execute("""SELECT p.project,p.icon,p.color,p.used,p.revision,
                         (SELECT count(*) FROM owners WHERE project=p.project AND source!='deleted')

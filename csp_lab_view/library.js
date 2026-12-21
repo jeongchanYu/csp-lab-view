@@ -10,7 +10,7 @@ async function reloadRun(r,tab,metric,grid=false){
  const p=project,full=$('modal').classList.contains('maximized');
  $('editor').close();closeDetail();await refresh();await choose(p);
  if(!runs.has(r.id))return;
- history.replaceState(null,'',routeURL(p,r.id)+'&tab='+tab);
+ replaceRoute(routeURL(p,r.id)+'&tab='+tab);
  const fresh=runs.get(r.id);details(fresh);
  if(full)$('maximize').click();
  if(grid)workbook(fresh);

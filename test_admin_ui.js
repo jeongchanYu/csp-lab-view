@@ -15,6 +15,14 @@ document.addEventListener=()=>{};
 document.body.classList.contains=()=>false;
 const context = vm.createContext({document,window:{addEventListener(){},dispatchEvent(){}},Event,localStorage:{},setInterval(){}});
 vm.runInContext(fs.readFileSync('csp_lab_view/header.js','utf8'),context);
+const logo={};
+document.querySelectorAll=selector=>selector==='.brand .logo'?[logo]:[];
+context.location={href:'http://localhost/#/projects?project=Lab'};
+context.history={replaceState(a,b,url){context.location.href=new URL(url,context.location.href).href}};
+vm.runInContext('syncLogoLinks()',context);
+assert.equal(logo.href,context.location.href);
+vm.runInContext("replaceRoute('#/projects?project=Lab&run=test&tab=code&file=train.py')",context);
+assert.equal(logo.href,'http://localhost/#/projects?project=Lab&run=test&tab=code&file=train.py');
 const script = fs.readFileSync('csp_lab_view/admin.html','utf8').split('<script>')[1].split('</script>')[0];
 vm.runInContext(script,context);
 const run = source=>vm.runInContext(source,context);
@@ -46,3 +54,37 @@ assert.equal(run("group('users')[0].ms/hour"),4);
 assert.equal(run("group('hosts')[0].busy/hour"),2);
 assert.equal(run("aggregate(data.history,base,base+3*hour).groups.hosts.get('<host>').busy/hour"),3);
 console.log('All admin views, overlap, gaps, midnight and date filters passed');
+
+async function testNoticeScope(){
+  const training={id:10,run:['test','kim','pc'],project:'Lab',status:'finished',time:0};
+  const list=document.getElementById('noticeList');
+  list.dataset={};
+  const menu=document.getElementById('miniMenu');
+  let opened=false,tones=0;
+  menu.matches=()=>opened;
+  context.localStorage.noticeScope='user:kim';
+  context.chime=()=>tones++;
+  context.headerApi=async path=>{
+    assert.equal(path,'notices?scope=user%3Akim');
+    return [training]
+  };
+  await run('checkNotices()');
+  assert.equal(tones,0);
+  assert.match(nodes.get('bell').title,/1개/);
+  context.headerApi=async()=>[{...training,id:11},training];
+  await run('checkNotices()');
+  assert.equal(tones,1);
+  assert.match(nodes.get('bell').title,/2개/);
+  opened=true;
+  context.localStorage.noticeScope='project:Other';
+  context.headerApi=async path=>{
+    assert.equal(path,'notices?scope=project%3AOther');
+    return []
+  };
+  await run('checkNotices()');
+  assert.doesNotMatch(list.innerHTML,/test/);
+  assert.match(nodes.get('bell').title,/0개/);
+  assert.equal(tones,1);
+  console.log('Logo and notification scope passed')
+}
+testNoticeScope().catch(error=>{console.error(error);process.exitCode=1});

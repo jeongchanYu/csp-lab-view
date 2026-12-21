@@ -347,19 +347,19 @@ function closeDetail(){
 }
 $('modal').addEventListener('close',()=>{
  if($('modal').open||!activeDetail)return;
- closeDetail();if(currentRoute().id)history.replaceState(null,'',routeURL(project))
+ closeDetail();if(currentRoute().id)replaceRoute(routeURL(project))
 });
 async function restore(){
  if(firstVisit||!$('login').hidden)return;
  let seq=++viewSerial,{p,id}=currentRoute();closeDetail();
  if(!p||!projects.includes(p)){
  clearPage();project='';page(true);$('project').hidden=true;showCatalog();
- if(!location.hash.includes('panel=')&&location.hash!==routeURL())history.replaceState(null,'',routeURL());return
+ if(!location.hash.includes('panel=')&&location.hash!==routeURL())replaceRoute(routeURL());return
  }
  if(project!==p)await choose(p);
  if(seq!==viewSerial)return;
  if(id&&runs.has(id))details(runs.get(id));
- else if(id)history.replaceState(null,'',routeURL(p))
+ else if(id)replaceRoute(routeURL(p))
 }
 function projectSymbol(p){return '<span style="color:'+p.color+'">'+icon(symbols[p.icon])+'</span>'+esc(p.name)}
 function projectButton(){let p=catalog.find(p=>p.name===project);$('project').innerHTML=p?projectSymbol(p)+' ▾':''}
@@ -584,7 +584,7 @@ function editRun(r,focus='name',create=false){
   const id=JSON.stringify([n,u,h]);
   await refresh();await choose(p);location.hash=routeURL(p,id)+'&tab=data';return
  }
- await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){history.replaceState(null,'',routeURL(project,id));location.reload();return}
+ await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){replaceRoute(routeURL(project,id));location.reload();return}
  $('editor').close();let search=$('query').value,filtersNow=new Map(filters),sort=sortKey,dir=direction,pg=pageIndex;await refresh();await choose(project);$('query').value=search;filters=filtersNow;sortKey=sort;direction=dir;pageIndex=pg;render()
  }
  };
@@ -692,7 +692,7 @@ function details(r){
  if(mode==='plot'){detailBoard??=new Board($('detailGrid'),r,'d');detailBoard.render()}
  if(mode==='code'&&!loaded){loaded=true;showFiles()}
  }
- for(let mode of ['code','info','plot','data'])$(mode+'Tab').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.replaceState(null,'',e.currentTarget.href);tab(mode)};
+ for(let mode of ['code','info','plot','data'])$(mode+'Tab').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();replaceRoute(e.currentTarget.href);tab(mode)};
  tab(['plot','data','code'].includes(params.get('tab'))?params.get('tab'):'info');
  async function showFiles(preferred){
  const target={project,...identity(r)};
@@ -705,7 +705,7 @@ function details(r){
  $('viewer').innerHTML='<div class="row"><b class="grow">'+esc(name)+'</b><button id="fileDownload">'+icon('download')+' 다운로드</button></div>'+(typeof data==='string'?snippet(data,name.split('.').pop().toLowerCase(),true):'<p>바이너리 파일입니다.</p>');
  $('fileDownload').onclick=()=>{let a=document.createElement('a');a.download=name.split('/').pop();a.href=URL.createObjectURL(new Blob([typeof data==='string'?data:Uint8Array.from(atob(data.base64),v=>v.charCodeAt(0))]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  }
- for(let a of area.querySelectorAll('nav a'))a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();history.replaceState(null,'',a.href);openFile(names[a.dataset.file])};
+ for(let a of area.querySelectorAll('nav a'))a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();replaceRoute(a.href);openFile(names[a.dataset.file])};
  openFile(names.includes(preferred)?preferred:names.includes(params.get('file'))?params.get('file'):names[0])
  }
 }
@@ -738,7 +738,7 @@ document.addEventListener('click',e=>{
  let url=new URL(location.href);url.hash=b.id==='back'?routeURL():url.hash;url.search='';if(k)url.hash+=(url.hash.includes('?')?'&':'?')+'panel='+encodeURIComponent(k);window.open(url.href,'_blank','noopener')
 },true);
 function restorePanel(){
- let url=new URL(location.href),k=new URLSearchParams(url.hash.split('?')[1]).get('panel');if(!k)return;url.hash=url.hash.split(/[?&]panel=/)[0];history.replaceState(null,'',url);
+ let url=new URL(location.href),k=new URLSearchParams(url.hash.split('?')[1]).get('panel');if(!k)return;url.hash=url.hash.split(/[?&]panel=/)[0];replaceRoute(url);
  if(k.startsWith('["edit",')){let i=catalog.findIndex(p=>p.name===JSON.parse(k)[1]);if(i>=0)projectForm(i);return}
  if(k.startsWith('["color",')){let i=visible.findIndex(r=>r.id===JSON.parse(k)[1]);if(i>=0)paintRun(i);return}
  for(let b of document.querySelectorAll('button'))if(panelKey(b)===k){b.click();break}
