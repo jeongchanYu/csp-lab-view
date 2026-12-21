@@ -64,10 +64,15 @@ function fileActions(area,files,version,target,refreshFiles){
  bar.querySelectorAll('input').forEach((input,i)=>{
   buttons[i].onclick=()=>input.click();
   input.onchange=async()=>{
-   const chosen=[...input.files];input.value='';if(!chosen.length)return;
+   const chosen=[...input.files];input.value='';
+   await upload(chosen,chosen.map(f=>f.webkitRelativePath||f.name),i)
+  }
+ });
+ return upload;
+ async function upload(chosen,paths,i){
+   if(!chosen.length)return;
    buttons.forEach(b=>b.disabled=true);
    try{
-    const paths=chosen.map(f=>f.webkitRelativePath||f.name);
     if(i&& !confirm('폴더의 파일 '+paths.length+'개를 이 런에 업로드합니다. 비밀번호나 개인 파일이 없는지 확인하셨나요?'))return;
     if(new Set(paths).size!==paths.length)throw Error('동일한 경로의 파일이 있습니다.');
     if(chosen.reduce((n,f)=>n+f.size,0)>12*1024*1024||new Set([...Object.keys(files),...paths]).size>2048)throw Error('런당 최대 2,048개, 총 12 MB까지 저장할 수 있습니다.');
@@ -88,5 +93,4 @@ function fileActions(area,files,version,target,refreshFiles){
     if(area.isConnected)await refreshFiles(paths[0])
    }catch(err){alert(err.message)}finally{buttons.forEach(b=>b.disabled=false)}
   }
- })
 }

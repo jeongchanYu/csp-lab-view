@@ -48,6 +48,8 @@ def key(sid):
 
 def cleanup(db, now, cfg):
     global last_cleanup
+    from .library import cleanup as expire_trash
+    expire_trash(db)
     db.execute("DELETE FROM audit WHERE stamp<?",(now-cfg["days"]*86400,))
     db.execute("DELETE FROM access WHERE policy='' AND last<? AND until<=?",(now-86400,now))
     db.execute("DELETE FROM notices WHERE project='' AND stamp<?",((now-cfg["days"]*86400)*1000,))

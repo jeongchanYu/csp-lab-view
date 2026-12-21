@@ -29,7 +29,7 @@ h1,h2,p{margin:0}h1{font-size:1.55rem;letter-spacing:-.04em}h2{font-size:1.05rem
 <script src="/header.js"></script>
 <script>
 const fmt=n=>n.toLocaleString('ko-KR');
-const tabs={overview:'대시보드',users:'사용자 통계',hosts:'학습 서버',projects:'프로젝트 통계',audit:'로그인 기록',devices:'접속 기기',security:'보안 관리',storage:'저장 공간',server:'서버 정보'};
+const tabs={overview:'대시보드',users:'사용자 통계',hosts:'학습 서버',projects:'프로젝트 통계',audit:'로그인 기록',devices:'접속 기기',security:'보안 관리',trash:'휴지통',storage:'저장 공간',server:'서버 정보'};
 const date=t=>{let d=new Date(t);return new Date(t-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const when=t=>t?new Date(t).toLocaleString('ko-KR',{hour12:false}):'—',duration=t=>t>=3600000?Math.floor(t/3600000)+'시간 '+Math.floor(t/60000)%60+'분':t>=60000?Math.floor(t/60000)+'분 '+Math.floor(t/1000)%60+'초':(t/1000).toFixed(1)+'초';
 const bytes=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
@@ -42,6 +42,7 @@ function error(e){$('msg').textContent=e.message||'요청을 처리하지 못했
 window.onunhandledrejection=e=>error(e.reason);
 async function api(action,extra={}){
  let res=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})});
+ if(res.status===409)throw Error((await res.json()).error||'복구할 수 없습니다.');
  if(res.status===401){location.replace('/#admin');throw Error('로그인이 필요합니다.')}
  if(!res.ok)throw Error(res.status===429?'요청이 제한되었습니다. 잠시 후 다시 시도하세요.':'요청 실패 · 입력값을 확인하세요 ('+res.status+')');
  return action==='backup'?res.blob():res.json()
@@ -141,6 +142,13 @@ function security(){
  '<p>실패 횟수는 오름차순으로 입력하세요. 로그인 성공 시 초기화됩니다.</p><p>IP당 분당 요청 <input type="number" min="60" name="limit" value="'+cfg.limit+'">회</p><p>기록 보관 <input type="number" min="1" name="days" value="'+cfg.days+'">일</p><button class="primary">설정 저장</button></form>')+
  panel('공용 비밀번호 변경','<form id="password"><p>변경하면 다른 웹·학습 세션이 모두 해제됩니다.</p>'+(data.envPassword?'<p class="bad">서버 환경 변수 CSP_LAB_VIEW_PASSWORD도 변경하세요. 재시작 시 환경 변수 값이 적용됩니다.</p>':'')+'<p><input name="pw" type="password" placeholder="새 비밀번호" autocomplete="new-password" required minlength="8"></p><p><input name="again" type="password" placeholder="새 비밀번호 확인" autocomplete="new-password" required></p><button>비밀번호 변경</button></form>')+'</div>'
 }
+function trash(){
+ const {entries,days}=store;
+ return cards([['보관 중',fmt(entries.length)+'건'],['보관 기간',days+'일'],['압축 데이터',bytes(entries.reduce((n,r)=>n+r.size,0))]])+
+ panel('삭제된 항목','<form id="retention" class="tools">보관 기간 <input type="number" name="days" min="1" max="3650" required value="'+days+'">일<button>저장</button><div class="grow"></div><button type="button" class="bad" data-act="emptyTrash">휴지통 비우기</button></form>'+
+ '<p>실행 정보와 파일은 원래 위치로 복구됩니다. 같은 이름이나 값이 있으면 덮어쓰지 않습니다. 프로젝트와 런을 먼저 복구한 다음 개별 항목을 복구하세요.</p>'+
+ table('삭제 시각|프로젝트|런 · 사용자 · 서버|삭제 항목|남은 기간|관리',entries.map((r,i)=>[when(r.time*1000),esc(r.project),esc(r.run.join(' / ')||'—'),esc(r.label),Math.max(0,Math.ceil((r.time+days*86400-data.now)/86400))+'일',button('복구','restore',i)+' '+button('영구 삭제','purge',i)])))
+}
 function storage(){
  return cards([['DB 및 WAL',bytes(data.size)],['디스크 전체',bytes(data.disk[0])],['사용 중',bytes(data.disk[1])],['남은 공간',bytes(data.disk[2])]])+
  panel('프로젝트별 데이터 크기',table('프로젝트|지표 및 실행 정보|첨부 파일|합계',store.map(([p,a,b])=>[esc(p),bytes(a),bytes(b),bytes(a+b)])))+
@@ -155,7 +163,7 @@ function serverInfo(){
 
 function render(){
  stats=aggregate(data.history,from,to);
- $('view').innerHTML=({overview,audit:auditPanel,devices,security,storage,server:serverInfo}[tab]||(()=>breakdown(tab)))();
+ $('view').innerHTML=({overview,audit:auditPanel,devices,security,storage,trash,server:serverInfo}[tab]||(()=>breakdown(tab)))();
  if(tab==='audit'){shown=100;auditRows();$('search').oninput=$('result').onchange=()=>{shown=100;auditRows()}}
  for(let el of document.querySelectorAll('.chart'))el.scrollLeft=el.scrollWidth;
  const blocked=data.access.filter(a=>a[3]>data.now);
@@ -177,7 +185,7 @@ async function load(){
  if(!ranged){from=0;to=Date.now()+1}
  $('view').textContent='불러오는 중…';
  if(!(to>from)){ $('view').textContent='조회 기간을 확인하세요.';return }
- let d=await api('snapshot',{start:from,end:to,view:tab}),s=['overview','storage'].includes(tab)?await api('storage'):[];
+ let d=await api('snapshot',{start:from,end:to,view:tab}),s=tab==='trash'?await api('trash'):['overview','storage'].includes(tab)?await api('storage'):[];
  if(serial!==seq)return;
  data=d;store=s;$('app').hidden=false;render()
 }
@@ -189,6 +197,17 @@ function save(blob,name){
 }
 $('view').onclick=async e=>{
  let {act,i}=e.target.dataset;if(!act)return;
+ if(['restore','purge','emptyTrash'].includes(act)){
+  const row=store.entries[i];
+  if(act==='emptyTrash'){
+   if(!store.entries.length||!confirm('휴지통 '+store.entries.length+'건을 모두 영구 삭제할까요? 복구할 수 없습니다.'))return;
+   await api(act,{through:store.entries[0].id})
+  }else{
+   if(!confirm([row.project,...row.run,row.label].join(' / ')+(act==='restore'?' 항목을 복구할까요?':' 항목을 영구 삭제할까요? 복구할 수 없습니다.')))return;
+   await api(act,{id:row.id})
+  }
+  await load();return
+ }
  if(act==='more'){shown+=100;auditRows();return}
  if(act==='csv'){
   const quote=v=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';
@@ -206,6 +225,11 @@ $('view').onclick=async e=>{
 };
 $('view').onsubmit=async e=>{
  e.preventDefault();let form=e.target,d=Object.fromEntries(new FormData(form));
+ if(form.id==='retention'){
+  const expired=store.entries.filter(r=>r.time+Number(d.days)*86400<=data.now).length;
+  if(expired&&!confirm('새 기간을 초과한 '+expired+'건이 영구 삭제됩니다. 변경할까요?'))return;
+  await api('retention',{days:Number(d.days)});await load();return
+ }
  if(form.id==='password'){
   if(d.pw!==d.again)throw Error('두 비밀번호가 다릅니다.');
   if(!confirm('공용 비밀번호를 변경하고 다른 기기를 로그아웃할까요?'))return;

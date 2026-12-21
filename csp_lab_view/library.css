@@ -1,0 +1,25 @@
+#editNotes{display:block;width:100%;resize:vertical;padding:12px;font:inherit;color:var(--text);border-radius:8px;border:1px solid var(--line);background:var(--bg);margin:12px 0 18px}
+#editor:has(#notesForm,#transferForm,#ranges,#metricRename,#pathForm,.changes){width:min(96vw,570px)}
+#editor form select,#editor form input{min-width:0}
+.changes p{padding:12px 0;border-bottom:1px solid var(--line);margin:0;overflow-wrap:anywhere}
+.runNote{padding:6px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.runNote p{order:1;flex-basis:100%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:6px 0}
+.runActions{flex-shrink:0}
+.runActions button,#metricView .metricActions button,#codeView .fileActions button{height:32px;padding:0 10px}
+#metricView .metricActions{margin:8px 0;gap:6px}
+#metricView .stepCheck,#metricView #allSteps{height:15px!important;width:15px;min-width:15px;cursor:pointer}
+#metricView .wideTable table{width:max-content;min-width:100%;table-layout:auto}
+#metricView .wideTable td:not(:first-child){min-width:145px}
+#metricView .wideTable td:first-child,#metricView .wideTable th:first-child{position:sticky;left:0;background:var(--paper);z-index:1}
+#metricView .wideTable th{position:sticky;top:0;z-index:2}
+#metricView .wideTable th:first-child{z-index:3}
+#metricView .wideTable .dirty{background:var(--soft);border-color:var(--a)}
+#codeView .fileLayout{grid-template-columns:minmax(210px,27%) minmax(0,1fr)}
+.fileEntry{display:flex;align-items:center;gap:2px}
+.fileEntry a{flex:1;white-space:nowrap}
+.fileEntry input,.fileLayout summary input{width:14px;height:14px;vertical-align:middle;margin-right:6px}
+.fileLayout summary{padding-left:0}
+.treeRoot{margin-right:10px;padding:10px;background:var(--bg);border-radius:6px;color:var(--mut)}
+.fileLayout .dropHere{outline:2px dashed var(--a);outline-offset:-2px;background:var(--soft);color:var(--a)}
+.fileActions small{order:1;flex-basis:100%}
+@media(max-width:760px){#modal:has(#detail) #body>div:first-child{flex-wrap:wrap}.runActions{gap:4px}.runActions button{padding:0 6px}}

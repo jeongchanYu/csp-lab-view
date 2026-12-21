@@ -22,7 +22,7 @@ run(`
 data={history:[],audit:[],traffic:[],devices:[],access:[],disk:[200,100,100],
   cpu:[0,0],size:1,now:1,started:1,projects:0,runs:0,rate:0,errors:[],config:{rules:[]}};
 store=[];from=0;to=1e14;$('unit').value='10';
-for(tab of Object.keys(tabs))render();
+for(tab of Object.keys(tabs)){store=tab==="trash"?{entries:[],days:30}:[];render()}
 const base=new Date(2026,0,1,22).getTime(),hour=3600000;
 data.history=[1,2].map(id=>[id,'<project>','<user>','<host>',base,base+3*hour,
   'finished',0,base,base+3*hour]);
@@ -33,7 +33,7 @@ data.access=[['127.0.0.1','',1,0,0]];
 store=[['<project>',5,5]];
 `);
 for (const tab of run('Object.keys(tabs)')) {
-  run('tab="'+tab+'";render()');
+  run('tab="'+tab+'";store=tab==="trash"?{entries:[{project:"<project>",run:["<user>"],size:4,label:"<host>"}],days:30}:[["<project>",5,5]];render()');
   assert.doesNotMatch(document.getElementById('view').innerHTML,/<(user|host|agent|project)>/);
 }
 assert.equal(run("group('hosts')[0].ms/hour"),7);

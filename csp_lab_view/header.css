@@ -20,3 +20,4 @@ header button:hover,header .headerLink:hover{background:var(--bg);color:var(--te
 #miniMenu .notice strong{color:var(--a)}#miniMenu small{color:var(--mut)}
 #miniMenu>label{margin:6px 10px 12px;flex-wrap:wrap}#miniMenu input{accent-color:var(--a)}
 @media(max-width:760px){header{gap:4px;padding:8px}header button,header .headerLink{padding:0 6px}}
+#adminLink,#adminLink i{flex:none}#adminLink i{display:grid;place-items:center}#adminLink svg{width:19px;height:19px;aspect-ratio:1;stroke-width:1.65}

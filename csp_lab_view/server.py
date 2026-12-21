@@ -9,7 +9,7 @@ import os
 import re
 import secrets
 import sqlite3
-from . import admin, history
+from . import admin, history, library
 import time
 from contextlib import closing
 from http.cookies import SimpleCookie
@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.10.1-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.11.0-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -55,6 +55,7 @@ def setup():
         CREATE INDEX IF NOT EXISTS by_project ON events(project,id);
         """)
         history.setup(db)
+        library.setup(db)
         admin.setup(db)
         if "revision" not in [r[1] for r in db.execute("PRAGMA table_info(profile)")]:
             db.execute("ALTER TABLE profile ADD COLUMN revision INTEGER DEFAULT 0")
@@ -200,7 +201,7 @@ def touch(db, project):
 
 def remove_project(db, project):
     history.detach(db,project)
-    for table in ("events","prefs","profile","code_files","created","notices","latest","param_edits"):
+    for table in ("events","prefs","profile","code_files","created","notices","latest","param_edits","run_meta"):
         db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
     db.execute("DELETE FROM projects WHERE name=?", (project,))
     db.execute("UPDATE owners SET source='deleted' WHERE project=?", (project,))
@@ -278,7 +279,7 @@ def rename(db, p, d):
                 raise FileExistsError
             db.execute("DELETE FROM owners WHERE project=? AND run=?",(p,b))
             db.execute("DELETE FROM events WHERE project=? AND run=? AND step=-1",(p,b))
-            for table in ("owners","created","code_files","latest","notices","param_edits"):
+            for table in ("owners","created","code_files","latest","notices","param_edits","run_meta"):
                 db.execute(f"UPDATE {table} SET run=? WHERE project=? AND run=?",(b,p,a))
             db.execute("""UPDATE events SET run=?,payload=json_set(payload,'$.run',?,'$.user',?,'$.host',?)
                           WHERE project=? AND run=?""",(b,*new,p,a))
@@ -297,7 +298,7 @@ def rename(db, p, d):
         db.execute("DELETE FROM owners WHERE project=? AND source='deleted'",(target,))
         history.rename_project(db,p,target)
         db.execute("UPDATE projects SET name=? WHERE name=?",(target,p))
-        for table in ("events","prefs","profile","owners","created","code_files","latest","notices","param_edits"):
+        for table in ("events","prefs","profile","owners","created","code_files","latest","notices","param_edits","run_meta"):
             db.execute(f"UPDATE {table} SET project=? WHERE project=?",(target,p))
 
 
@@ -333,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(page.encode(), mime="text/html")
         if self.path == "/packages/"+WHEEL and getattr(self.server,"wheel",None):
             return self.reply(self.server.wheel, mime="application/octet-stream")
-        if self.path in ("/header.js","/header.css","/manual.js"):
+        if self.path in ("/header.js","/header.css","/manual.js","/library.js","/library.css"):
             return self.reply((ROOT/self.path[1:]).read_bytes(),mime="text/javascript" if self.path.endswith(".js") else "text/css")
         if self.path in ("/admin","/admin/"):
             return self.reply((ROOT/"admin.html").read_bytes(),mime="text/html")
@@ -344,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.route(db)
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             self.reply({}, 400)
+        except library.Conflict as exc:
+            self.reply({"error":str(exc)},409)
         except FileExistsError:
             self.reply({"error":"duplicate"},409)
         except (sqlite3.Error,OSError) as exc:
@@ -409,8 +412,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.renew = sid
         admin.device(db,self.headers["Authorization"][7:] if writer else sid,
                      "python" if writer else "web",ip,agent)
+        if post and path=="/api/library":
+            if d["action"] in ("export","zip"):
+                db.execute("BEGIN")
+                return self.reply(library.export(db,library.ident(d),d),mime="application/zip")
+            db.execute("BEGIN IMMEDIATE")
+            result=library.manage(db,d,ip)
+            db.commit()
+            return self.reply(result)
         if post and path=="/api/admin":
             action=d["action"]
+            if action=="trash":
+                return self.reply(library.trash_view(db))
+            if action in ("restore","purge","emptyTrash","retention"):
+                db.execute("BEGIN IMMEDIATE")
+                library.trash_action(db,d,ip)
+                db.commit()
+                return self.reply({})
             if action=="snapshot":
                 start,end=int(d["start"]),int(d["end"])
                 if not 0<=start<end<10**15:
@@ -419,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.10.1",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.11.0",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -474,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             db.execute("BEGIN IMMEDIATE")
             for target in targets:
-                remove_project(db,name(target))
+                library.archive_project(db,name(target),ip)
             db.commit()
             return self.reply({})
         if not post and path == "/api/notice-users":
@@ -497,18 +515,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply([dict(name=n,icon=i,color=c,used=t//1000000,count=m,revision=v,wheel=bool(getattr(self.server,"wheel",None))) for n,i,c,t,v,m in rows])
         if not post and path == "/api/prefs":
             project = name(parse_qs(url.query)["project"][0])
-            return self.reply([[k, i, json.loads(v)] for k,i,v in db.execute(
+            extra=[["metadata",r,dict(note=n,tags=json.loads(t),locked=bool(l))] for r,n,t,l in db.execute(
+                "SELECT run,note,tags,locked FROM run_meta WHERE project=? AND (note!='' OR tags!='[]' OR locked=1)",(project,))]
+            return self.reply(extra+[[k, i, json.loads(v)] for k,i,v in db.execute(
                 "SELECT kind,item,value FROM prefs WHERE project=?", (project,))])
         if post and path in ("/api/code","/api/upload-code"):
             pair = (name(d["project"]), json.dumps([name(d[k]) for k in ("run","user","host")]))
             upload = path=="/api/upload-code"
             if upload:
                 db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT files FROM code_files WHERE project=? AND run=?", pair).fetchone()
-            files = json.loads(row[0]) if row else {}
-            version = hashlib.sha256((row[0] if row else "").encode()).hexdigest()
+            else:
+                db.execute("BEGIN")
+            files,version=library.get_files(db,pair)
             if not upload:
-                return self.reply(dict(files=files,version=version) if d.get("versioned") else files)
+                row=db.execute("SELECT dirs FROM run_meta WHERE project=? AND run=?",pair).fetchone()
+                return self.reply(dict(files=files,version=version,dirs=json.loads(row[0]) if row else []) if d.get("versioned") else files)
+            library.unlocked(db,pair)
             if not db.execute("SELECT 1 FROM owners WHERE project=? AND run=? AND source!='deleted'",pair).fetchone():
                 return self.reply({},404)
             if d["version"]!=version:
@@ -518,9 +540,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if files.keys() & additions.keys() and d.get("overwrite") is not True:
                 return self.reply({},409)
+            overwritten={k:files[k] for k in files.keys() & additions.keys()}
+            if overwritten:
+                library.recycle(db,pair,"files",f"교체 전 파일 {len(overwritten)}개",dict(files=overwritten,dirs=[]))
             files.update(additions)
-            validate_files(files)
-            db.execute("INSERT OR REPLACE INTO code_files VALUES(?,?,?)",(*pair,json.dumps(files,ensure_ascii=False)))
+            library.save_files(db,pair,files,set(library.meta(db,pair)["dirs"]))
+            library.log(db,pair,ip,"파일 업로드 · "+", ".join(list(additions)[:10]))
             db.commit()
             return self.reply({})
         if post and path in ("/api/manage","/api/preference","/api/delete"):
@@ -529,14 +554,19 @@ class Handler(BaseHTTPRequestHandler):
             if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
                 return self.reply({},404)
             if path == "/api/manage":
+                if d["action"] in ("editMetric","importMetrics","renameRun"):
+                    library.unlocked(db,library.ident(d))
                 if d["action"] in ("createRun","previewMetrics","importMetrics"):
                     from . import manual
                     if d["action"]=="createRun":
                         manual.create(db,project,d)
+                        library.log(db,library.ident(d),ip,"런 생성")
                         db.commit()
                         return self.reply({})
                     try:
                         result = manual.metrics(db,project,d)
+                        if d["action"]=="importMetrics":
+                            library.log(db,library.ident(d),ip,"지표 추가 · "+", ".join(d["selected"])+f" · {result['saved']}개 값")
                     except FileNotFoundError:
                         return self.reply({},404)
                     except (ValueError,csv.Error) as exc:
@@ -551,13 +581,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply({}, 404)
                     if not changed:
                         return self.reply({}, 409)
+                    library.log(db,library.ident(d),ip,f"{d['metric']} · Epoch {d['step']} · {d['previous']} → {d['value']}")
                     version = db.execute("SELECT revision FROM profile WHERE project=?", (project,)).fetchone()[0]
                     db.commit()
                     return self.reply({"revision": version})
                 elif d["action"]=="renameRun":
+                    library.log(db,library.ident(d),ip,"런 정보 수정 · "+d["run"]+" → "+d["newName"])
                     rename(db,project,d)
                 elif d["action"] == "remove":
-                    remove_project(db,project)
+                    library.archive_project(db,project,ip)
                 elif d["action"] == "open":
                     touch(db,project)
                 elif d["action"] == "edit":
@@ -581,6 +613,7 @@ class Handler(BaseHTTPRequestHandler):
                 for entry in batch:
                     ident = [name(entry[k]) for k in ("run","user","host")]
                     pair = (project,json.dumps(ident))
+                    library.archive_run(db,pair,ip)
                     history.detach(db,*pair)
                     db.execute("DELETE FROM events WHERE project=? AND run=?", pair)
                     db.execute("DELETE FROM code_files WHERE project=? AND run=?",pair)
@@ -619,12 +652,21 @@ class Handler(BaseHTTPRequestHandler):
             for e, source, start in rows:
                 pair = (project, json.dumps([e[k] for k in ("run","user","host")]))
                 owner = db.execute("SELECT source FROM owners WHERE project=? AND run=?", pair).fetchone()
+                if start or not owner or owner[0]!=source or source=="manual":
+                    library.unlocked(db,pair)
                 if owner and owner[0] != source and not (start and (e["metrics"] or e["begin"])):
                     db.rollback()
                     return self.reply({}, 409)
                 db.execute("INSERT OR IGNORE INTO created VALUES(?,?,?)",(*pair,e["time"]))
                 e["created"] = db.execute("SELECT stamp FROM created WHERE project=? AND run=?",pair).fetchone()[0]
                 if start and (e["metrics"] or e["begin"]):
+                    if owner and owner[0]!="deleted":
+                        old,_=library.get_files(db,pair)
+                        dirs=library.meta(db,pair)["dirs"]
+                        if old or dirs:
+                            library.recycle(db,pair,"files","재학습 전 파일",dict(files=old,dirs=dirs))
+                        db.execute("UPDATE run_meta SET dirs='[]' WHERE project=? AND run=?",pair)
+                        library.log(db,pair,ip,"재학습 시작")
                     files = d.get("code_files", {})
                     if files and len(rows)!=1:
                         raise ValueError
