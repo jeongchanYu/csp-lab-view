@@ -433,7 +433,7 @@ function savePref(kind,item,value,run){
  let payload={kind,item,value,project,...(run?identity(run):{})};serial++;
  saving=saving.then(()=>api('preference',payload)).catch(e=>alert('설정 저장 실패 · '+e.message)).finally(()=>serial++)
 }
-async function readPrefs(v){
+async function readPrefs(v,redraw=true){
  let s=serial;await saving;if(v!==version)return;
  let rows=await api('prefs?project='+encodeURIComponent(project));if(v!==version||serial!==s)return;
  let next=new Map(rows.map(([k,i,val])=>[k+':'+((k==='color'||k==='overlay'||k==='detail'||k==='metadata')?JSON.stringify(JSON.parse(i)):i),val]));
@@ -441,25 +441,42 @@ async function readPrefs(v){
  if(!changed)return;
 
  sampleVisible=new Set((next.get("sampleVisible:")||[]).map(row=>JSON.stringify(row)));
- prefs=next;render()
+ prefs=next;if(redraw)render()
 }
 let sampleVisible=new Set(),hoveredRun=null;
 function clearPage(){metricCatalog=null;sampleVisible.clear();hoveredRun=null;if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){boardMinimized(!home&&localStorage.getItem('minBoard:'+project)==='1');$('adminLink').hidden=!home;$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
-async function choose(p){
- clearPage();let v=version;project=p;$('project').hidden=false;projectButton();revision=catalog.find(x=>x.name===p)?.revision;$('demo').hidden=true;page(false);render();
+async function refreshEditedList(){
+ const v=version,p=project;
+ await refresh();
+ if(v!==version)return;
+ await choose(p,true);
+ if(project===p&&version===v+1)$('editor').close()
+}
+async function choose(p,keepList=false){
+ // Keep the current table in place until its replacement is ready.
+ if(keepList)version++;
+ else{
+  clearPage();project=p;$('project').hidden=false;projectButton();$('demo').hidden=true;page(false);render()
+ }
+ const v=version;revision=catalog.find(x=>x.name===p)?.revision;
  if(!p)return;
  busy.add(v);
  try{
-  const [snapshot]=await Promise.all([api('summary?project='+encodeURIComponent(p)),readPrefs(v),api('manage',{project:p,action:'open'})]);
+  const [snapshot]=await Promise.all([api('summary?project='+encodeURIComponent(p)),readPrefs(v,false),keepList?null:api('manage',{project:p,action:'open'})]);
   if(v!==version)return;
+  const table=$('runs'),top=table.scrollTop,left=table.scrollLeft;
+  if(keepList){
+   runs.clear();colorIndex=0;metricCatalog=null;mainBoard.fetching=null;hoveredRun=null
+  }
   cursor=snapshot.cursor;clockOffset=snapshot.now-Date.now();
   for(const d of snapshot.runs){
    const r=event(d);r.lastStep=d.lastStep;r.loaded=d.lastStep==null;
    r.names=new Set(d.metricNames)
   }
-  render()
+  render();
+  if(keepList){table.scrollTop=top;table.scrollLeft=left}
  }catch(err){if(v===version){revision=undefined;offline()}throw err}
  finally{busy.delete(v)}
 }
@@ -728,7 +745,7 @@ function editRun(r,focus='name',create=false){
   await refresh();await choose(p);location.hash=routeURL(p,id)+'&tab=data';return
  }
  await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){replaceRoute(routeURL(project,id));location.reload();return}
- $('editor').close();let search=$('query').value,filtersNow=new Map(filters),sort=sortKey,dir=direction,pg=pageIndex;await refresh();await choose(project);$('query').value=search;filters=filtersNow;sortKey=sort;direction=dir;pageIndex=pg;render()
+ await refreshEditedList()
  }
  };
 function statsRows(r){

@@ -40,7 +40,7 @@ function notesForm(r){
  editor('메모와 태그','<form id="notesForm"><label>태그<input id="editTags" class="grow" placeholder="baseline, best" value="'+esc(m.tags.join(', '))+'"></label><p>쉼표로 구분해 최대 50개까지 입력하세요.</p><textarea id="editNotes" maxlength="20000" rows="10" placeholder="실험 목적과 결과를 기록하세요.">'+esc(m.note)+'</textarea><button class="main">저장</button></form>');
  $('notesForm').onsubmit=async e=>{
   e.preventDefault();await runAction(r,'notes',{tags:$('editTags').value.split(',').map(t=>t.trim()).filter(Boolean),note:$('editNotes').value});
-  await reloadRun(r,'info')
+  if(activeDetail)await reloadRun(r,'info');else await refreshEditedList()
  }
 }
 function runTools(r){
