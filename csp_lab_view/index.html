@@ -66,7 +66,7 @@ aside .search{flex:1;min-width:70px;margin:0}aside .search input{width:100%}asid
 .snippet pre,#guide pre{background:#181d2a;color:#edf1ff;line-height:1.6;white-space:pre;overflow:auto;padding:46px 16px 16px;max-height:62vh;border-radius:9px}
 .snippet .kw{color:#e3a3ff}.snippet .comment{color:#98a8b8}.snippet .str{color:#aae4b1}.snippet .num{color:#fdc781}.snippet .fn{color:#81caff}
 @media(max-width:760px){.fileLayout{display:block}.fileLayout nav{max-height:180px}header{gap:4px}header button{padding:0 6px}}
-@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}
+@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize,.board .full button[title="위젯 닫기"]{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}
 #runs td:nth-child(n+2):nth-child(-n+4){padding:0;text-align:center}
 #runs td .icon{width:22px;height:26px;padding:0;margin:auto}
 #runs .pin.on svg{fill:currentColor}#runs .pin.on{color:var(--a);background:transparent}
@@ -77,7 +77,10 @@ body:has(.boardMax){overflow:hidden}
 .chartBar .sep{display:none}.chartBar button,.chartBar select{padding:0 8px;height:31px;gap:4px}
 .chartBar input[type=range]{width:clamp(48px,5vw,100px)}.chartBar label,#body .chartBar label{margin:0;gap:5px;white-space:nowrap}
 #help,#boardFull,#minBoard{width:29px;padding:0}#rename{display:inline-flex;vertical-align:middle;color:var(--a)}
-#editor:has(#renameForm){width:min(540px,95vw)}#renameForm label{margin:9px 0}#renameForm input{min-width:0}
+#detail dl>div{min-width:0;overflow-wrap:anywhere}
+#detail .paramHeading{display:flex;align-items:center;justify-content:space-between;margin-top:18px}
+#detail .paramHeading h4{margin:0}
+#editor:has(#renameForm){width:min(680px,95vw)}#renameForm label{margin:9px 0}#renameForm input{min-width:0}
 .paramRow{margin-top:6px;gap:5px}.paramRow input{flex:1;width:0}.paramRow select{padding:0 4px}
 #editor form>label,#axes>label{margin:12px 0}
 .metricRow{display:flex;align-items:center;min-height:31px;gap:5px}.metricRow label{flex:1;overflow-wrap:anywhere}
@@ -85,7 +88,8 @@ body:has(.boardMax){overflow:hidden}
 .metricRow .metricColor{width:21px;height:21px;padding:0;border-radius:50%;flex:none}
 #colorDialog>.row{justify-content:flex-end;margin-top:20px}
 #viewer pre{display:flex;gap:14px;align-items:flex-start}
-#viewer code,.numbers{font:inherit;white-space:pre;flex:none}
+#viewer code,.numbers{font:inherit;white-space:pre;flex:none;line-height:22px;overflow-wrap:normal}
+#viewer code{tab-size:4}
 .numbers{user-select:none;pointer-events:none;color:#94a2ba;text-align:right;padding-right:12px;border-right:1px solid #384250;position:sticky;left:0;background:#181d2a}
 
 .custom{margin:14px 0;width:100%}.custom i,#preview{display:block;width:23px;height:23px;border:1px solid var(--line);border-radius:6px}
@@ -114,13 +118,18 @@ body:has(.boardMax){overflow:hidden}
 #guide .arg p{margin:5px 0 0}
 #guide h4{margin:18px 0 8px}
 @media(max-width:760px),(max-height:540px){#modal:has(#detail){padding:12px}#detail>div:first-child{flex-wrap:nowrap;overflow:auto}#detail .tab{white-space:nowrap}#modal:has(#detail) h2{margin:0}}
-#editor:has(#metricAdd){width:min(560px,95vw)}
+#editor:has(#metricAdd){width:min(720px,95vw)}
 #metricAdd label{display:flex;align-items:center;gap:12px;margin:12px 0}
 #metricAdd label input:not([type=checkbox]){flex:1}
 #metricAdd input[type=file]{max-width:100%;padding:7px}
 #metricAdd pre{padding:12px;border-radius:8px}
 #metricError{color:var(--a)}
-.metricColumns{max-height:32vh;overflow:auto;margin-top:12px}
+.metricColumns{max-height:36vh;overflow:auto;margin-top:16px;border:1px solid var(--line);border-radius:9px}
+#metricAdd .metricColumns label{margin:0;padding:12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+.metricColumns label+label{border-top:1px solid var(--line)}
+.metricColumns label:hover{background:var(--bg)}
+.metricColumns small{color:var(--mut)}
+@media(max-width:520px){#metricAdd .metricColumns label{grid-template-columns:auto minmax(0,1fr);row-gap:4px}.metricColumns small{grid-column:2}}
 .metricColumns span{overflow-wrap:anywhere}
 #metricView>.row,.fileActions{flex-wrap:wrap;gap:7px}
 .fileActions{margin-bottom:12px}
@@ -620,7 +629,11 @@ async function copyText(text,button){
 }
 $('newRun').onclick=()=>editRun({name:'',user:localStorage.manualUser||'-',host:localStorage.manualHost||'-',params:{},status:'finished'},'name',true);
 function editRun(r,focus='name',create=false){
- editor(create?'런 생성':'런 정보 수정','<form id="renameForm">'+[['newName','런 이름',r.name],['newUser','사용자',r.user],['newHost','서버',r.host]].map(([id,k,v])=>'<label>'+k+'<input class="grow" id="'+id+'" required maxlength="160" value="'+esc(v)+'"></label>').join('')+'<label>상태<select id="runStatus" class="grow"><option value="running">실행 중</option><option value="finished">완료</option><option value="failed">실패</option><option value="stopped">중단</option></select></label><div class="row"><b class="grow">파라미터</b><button type="button" id="addParam">＋ 추가</button></div><div id="paramRows"></div><p>현재 런 기록에 적용됩니다. 실제 학습을 시작하거나 종료하지 않습니다. 다음 학습 신호가 오면 상태가 다시 갱신됩니다. 실행 중으로 설정해도 75초간 신호가 없으면 중단으로 표시됩니다.</p><button class="main">저장</button></form>');
+ const paramsOnly=focus==='params';
+ editor(create?'런 생성':paramsOnly?'파라미터 수정':'런 정보 수정','<form id="renameForm">'+[['newName','런 이름',r.name],['newUser','사용자',r.user],['newHost','서버',r.host]].map(([id,k,v])=>'<label>'+k+'<input class="grow" id="'+id+'" required maxlength="160" value="'+esc(v)+'"></label>').join('')+'<label>상태<select id="runStatus" class="grow"><option value="running">실행 중</option><option value="finished">완료</option><option value="failed">실패</option><option value="stopped">중단</option></select></label><div class="row"><b class="grow">파라미터</b><button type="button" id="addParam">＋ 추가</button></div><div id="paramRows"></div><p>현재 런 기록에 적용됩니다. 실제 학습을 시작하거나 종료하지 않습니다. 다음 학습 신호가 오면 상태가 다시 갱신됩니다. 실행 중으로 설정해도 75초간 신호가 없으면 중단으로 표시됩니다.</p><button class="main">저장</button></form>');
+ if(paramsOnly){
+  for(const el of $('renameForm').querySelectorAll(':scope > label, :scope > p'))el.hidden=true;
+ }
  if(create)$('renameForm').querySelector('button.main').textContent='런 생성';
  function paramRow(k='',v=''){
  let row=document.createElement('div');row.className='row paramRow';row.innerHTML='<input required maxlength="160" placeholder="이름" aria-label="파라미터 이름"><select aria-label="값 형식"><option value="string">문자</option><option value="number">숫자</option><option value="boolean">불리언</option></select><input placeholder="값" aria-label="파라미터 값"><button type="button" class="icon" title="파라미터 제거">'+icon('close')+'</button>';
@@ -634,6 +647,7 @@ function editRun(r,focus='name',create=false){
  if(!row){paramRow(focus.slice(2));row=$('paramRows').lastElementChild}
  target=row.children[2]
  }
+ if(paramsOnly)target=$('paramRows').firstElementChild?.children[2]||$('addParam');
  target?.focus();target?.select?.();
  $('renameForm').onsubmit=async e=>{
  e.preventDefault();let [n,u,h]=['newName','newUser','newHost'].map(id=>$(id).value.trim());if(!n||!u||!h)return alert('런 이름, 사용자, 서버를 입력하세요.');
@@ -644,6 +658,11 @@ function editRun(r,focus='name',create=false){
  if(t==='number'&&(!v.trim()||!Number.isFinite(+v)))return alert(k+'에 숫자를 입력하세요.');
  if(t==='boolean'&&!/^(true|false)$/i.test(v))return alert(k+'에 true 또는 false를 입력하세요.');
  params[k]=t==='string'?v:t==='number'?+v:v.toLowerCase()==='true'
+ }
+ if(paramsOnly){
+  await saving;
+  await api('manage',{project,...identity(r),action:'renameRun',newName:r.name,params});
+  return reloadRun(r,'info')
  }
  if(create){
   const p=project;
@@ -727,11 +746,15 @@ function details(r){
 
 
 
- let facts=fields.filter(k=>!['note','tags','locked'].includes(k)&&val(r,k)!=='-').map(k=>[label(k),val(r,k)]);
+ const infoBox=entries=>'<dl>'+entries.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
+ const parameters=Object.entries(r.params);
+ let facts=fields.filter(k=>!k.startsWith('p:')&&!['note','tags','locked'].includes(k)&&val(r,k)!=='-').map(k=>[label(k),val(r,k)]);
  if(project&&r.points.length)facts.push(['첫 기록',new Date(r.points[0].time).toLocaleString('ko-KR')],['최근 수신',new Date(r.time).toLocaleString('ko-KR')]);
- modal(esc(r.name)+' <button class="icon" id="rename" title="런 정보 수정">'+icon('edit')+'</button>','<div id="detail"><div class="row">'+['info','plot','data','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','지표 편집','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="manageRun" aria-haspopup="true">런 관리 ▾</button><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo"><dl>'+facts.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody id="summaryRows">'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="tools chartBar"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="metricView" hidden></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
+ modal(esc(r.name)+' <button class="icon" id="rename" title="런 정보 수정">'+icon('edit')+'</button>','<div id="detail"><div class="row">'+['info','plot','data','code'].map((k,i)=>'<a class="tab" id="'+k+'Tab" href="'+esc(routeURL(project,r.id)+'&tab='+k)+'">'+['실행 정보','그래프 비교','지표 편집','코드 파일'][i]+'</a>').join('')+'<div class="grow"></div><button id="manageRun" aria-haspopup="true">런 관리 ▾</button><button id="maximize" title="전체 화면">'+icon('expand')+'</button><div></div><button id="copyLink">링크 복사</button></div><div id="runInfo">'+infoBox(facts)+'<div class="paramHeading"><h4>파라미터</h4><button id="editParams" class="tiny">'+icon('edit')+' 파라미터 수정</button></div>'+infoBox(parameters.length?parameters:[['등록된 파라미터가 없습니다.','']])+'<h3>지표 요약</h3><div style="overflow:auto"><table><thead><tr><th>지표</th><th>마지막</th><th>최소</th><th>최대</th></tr></thead><tbody id="summaryRows">'+stats+'</tbody></table></div></div><div id="runBoardArea" hidden><div class="tools chartBar"><label><select id="daxis"><option>Epoch</option><option>경과 시간</option></select></label><span class="sep optional"></span><label>평활화<input type="range" id="dsmoothing" min="0" max="99" value="0"><output id="dsmoothVal">0.00</output></label><span class="sep optional"></span><label><input type="checkbox" id="dsync" checked>확대 동기화</label><div class="grow"></div><button id="dnewWidget">＋ 위젯 추가</button><button id="dreset">초기화</button></div><div class="boardWrap"><div class="board" id="detailGrid"></div></div></div><div id="metricView" hidden></div><div id="codeView" hidden><p>코드를 불러오는 중입니다.</p></div></div>');
  $('maximize').onclick=()=>toggleFull($('modal'),'maximized',$('maximize'),'전체 화면');
  $('rename').onclick=()=>editRun(r);runTools(r);
+ $('editParams').disabled=$('rename').disabled;
+ $('editParams').onclick=()=>editRun(r,'params');
 
 
 
@@ -778,6 +801,8 @@ function details(r){
  }
 }
 function snippet(s,ext,numbered=false){
+ // Normalize before highlighting so a comment token cannot split CRLF across spans.
+ s=s.replace(/\r\n?/g,'\n');
  function block(html){
  let lines=numbered?'<span class="numbers" aria-hidden="true">'+Array.from({length:s.split('\n').length},(_,i)=>i+1).join('\n')+'</span>':'';
  return '<div class="snippet"><button type="button" class="tiny" onclick="copyText(this.nextElementSibling.lastElementChild.textContent,this)">전체 복사</button><pre>'+lines+'<code>'+html+'</code></pre></div>'

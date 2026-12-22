@@ -211,7 +211,10 @@ def exercise(url):
     request("preference",dict(**ident,kind="detail",value=board))
     request("preference",dict(project="merge",kind="dashboard",item="main",value=board))
     denied(409,lambda:request("manage",dict(project="merge",action="edit",newName="other",icon=0,color="#123456")))
-    request("manage",dict(**ident,action="renameRun",newName="second",newUser="usr",newHost="gpu-edited",params={"lr":0.03,"test":True}))
+    request("manage",dict(**ident,action="renameRun",newName="second",newUser="usr",newHost="gpu-edited",params={"lr":0.01,"removed":1}))
+    # The detail editor changes only parameters, preserving the run identity.
+    request("manage",dict(project="merge",run="second",user="usr",host="gpu-edited",
+                          action="renameRun",newName="second",params={"lr":0.03,"test":True}))
     request("manage",dict(project="merge",action="edit",newName="renamed",icon=0,color="#123456"))
     client.log(3, {"train/loss":4})
     for invalid in ("bad", "running", None):

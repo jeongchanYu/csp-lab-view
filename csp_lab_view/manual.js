@@ -7,8 +7,8 @@ function addMetrics(r,csv){
   [...new Set(r.points.flatMap(p=>Object.keys(p.metrics)))].map(k=>'<option value="'+esc(k)+'">').join('')+'</datalist>'+
   '<label>Epoch<input type="number" id="newEpoch" min="0" max="9007199254740991" step="1" required value="'+((r.points.at(-1)?.step??-1)+1)+'"></label>'+
   '<label>값<input id="newValue" type="number" required step="any"></label>';
- editor(csv?'CSV 지표 추가':'지표 추가','<form id="metricAdd"><b>'+esc(r.name)+'</b>'+inputs+'<div id="preview"></div><p role="status" id="metricError"></p><button id="applyMetrics" class="main">'+(csv?'미리보기':'저장')+'</button></form>');
- const form=$('metricAdd'),output=$('preview'),error=$('metricError'),button=$('applyMetrics');
+ editor(csv?'CSV 지표 추가':'지표 추가','<form id="metricAdd"><b>'+esc(r.name)+'</b>'+inputs+'<div id="metricPreview"></div><p role="status" id="metricError"></p><button id="applyMetrics" class="main">'+(csv?'미리보기':'저장')+'</button></form>');
+ const form=$('metricAdd'),output=$('metricPreview'),error=$('metricError'),button=$('applyMetrics');
  let preview,body;
  function summary(){
   const cols=preview.columns.filter((c,i)=>$('col'+i).checked);
