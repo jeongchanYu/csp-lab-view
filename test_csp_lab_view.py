@@ -76,6 +76,8 @@ def exercise(url):
             raise AssertionError("Request should have failed")
 
     denied(401, lambda: request("projects"))
+    denied(401, lambda: request("summary?project=test"))
+    denied(401, lambda: request("points", {}))
     denied(401, lambda: request("log", {}))
     password = os.environ["CSP_LAB_VIEW_PASSWORD"]
     assert "Max-Age" not in request("login", dict(password=password))[1]
@@ -198,6 +200,16 @@ def exercise(url):
     client.log(3, {"test/loss":2})
     points = [e["metrics"] for _,e in request("events?project=merge&after=0")[0]["rows"] if e["metrics"]]
     assert points == [{"train/loss":1,"test/loss":2}]
+    snapshot = request("summary?project=merge")[0]
+    header, = snapshot["runs"]
+    assert header["lastStep"] == 3 and header["metrics"] == {}
+    assert set(header["metricNames"]) == {"train/loss", "test/loss"}
+    assert set(request("metric-names?project=merge")[0]) == set(header["metricNames"])
+    batch = dict(project="merge",cursor=snapshot["cursor"],runs=[["first","dev",client.host]])
+    history, = request("points",batch)[0]
+    assert history[0][0] == 3 and history[0][2] == points[0]
+    assert request("points",dict(batch,cursor=0))[0] == [[]]
+    denied(400,lambda: request("points",dict(batch,runs=batch["runs"]*2)))
     client._transport._session = "expired"  # the next request must fetch a fresh session
     ident = dict(project="merge",run="first",host=client.host,user="dev")
     board = dict(known=["loss"],items=[dict(id="w", title="제목", type="graph",metrics=["loss"],x=0,y=1,w=30,h=15)])

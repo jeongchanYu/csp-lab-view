@@ -409,7 +409,10 @@ async function restore(){
  }
  if(project!==p)await choose(p);
  if(seq!==viewSerial)return;
- if(id&&runs.has(id))details(runs.get(id));
+ if(id&&runs.has(id)){
+  const r=runs.get(id);await loadPoints([r]);
+  if(seq===viewSerial&&runs.get(id)===r)details(r)
+ }
  else if(id)replaceRoute(routeURL(p))
 }
 function projectSymbol(p){return '<span style="color:'+p.color+'">'+icon(symbols[p.icon])+'</span>'+esc(p.name)}
@@ -441,21 +444,73 @@ async function readPrefs(v){
  prefs=next;render()
 }
 let sampleVisible=new Set(),hoveredRun=null;
-function clearPage(){sampleVisible.clear();hoveredRun=null;if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
+function clearPage(){metricCatalog=null;sampleVisible.clear();hoveredRun=null;if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
 function page(home){boardMinimized(!home&&localStorage.getItem('minBoard:'+project)==='1');$('adminLink').hidden=!home;$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function choose(p){
  clearPage();let v=version;project=p;$('project').hidden=false;projectButton();revision=catalog.find(x=>x.name===p)?.revision;$('demo').hidden=true;page(false);render();
- if(p){await api('manage',{project:p,action:'open'});await readPrefs(v);await pull(v)}
+ if(!p)return;
+ busy.add(v);
+ try{
+  const [snapshot]=await Promise.all([api('summary?project='+encodeURIComponent(p)),readPrefs(v),api('manage',{project:p,action:'open'})]);
+  if(v!==version)return;
+  cursor=snapshot.cursor;clockOffset=snapshot.now-Date.now();
+  for(const d of snapshot.runs){
+   const r=event(d);r.lastStep=d.lastStep;r.loaded=d.lastStep==null;
+   r.names=new Set(d.metricNames)
+  }
+  render()
+ }catch(err){if(v===version){revision=undefined;offline()}throw err}
+ finally{busy.delete(v)}
 }
 window.onunhandledrejection=e=>{if($('login').hidden)alert(e.reason.message)};
 function event(d){
- let id=JSON.stringify([d.run,d.user,d.host]);if(d.deleted){runs.delete(id);return}let r=runs.get(id);
- if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],points:[]};runs.set(id,r)}
+ let id=JSON.stringify([d.run,d.user,d.host]);if(d.deleted){metricCatalog=null;runs.delete(id);return}let r=runs.get(id);
+ if(!r){r={id,name:d.run,color:palette[colorIndex++%palette.length],points:[],names:new Set(),loaded:true};runs.set(id,r)}
  Object.assign(r,{created:d.created||r.created||d.time,params:d.params||{},time:d.time,host:d.host,user:d.user,status:d.status});
- if(Object.keys(d.metrics).length){let last=r.points.at(-1);let point={...d,time:d.pointTime??d.time};if(!last||last.step<d.step)r.points.push(point);else{let i=r.points.findIndex(p=>p.step>=d.step);r.points.splice(i,+(r.points[i].step===d.step),point)}}
+ for(const k of Object.keys(d.metrics))r.names.add(k);
+ if(Object.keys(d.metrics).length){
+  r.lastStep=Math.max(r.lastStep??-1,d.step);
+  let last=r.points.at(-1),point={step:d.step,metrics:d.metrics,time:d.pointTime??d.time};
+  if(!last||last.step<d.step)r.points.push(point);else{let i=r.points.findIndex(p=>p.step>=d.step);r.points.splice(i,+(r.points[i].step===d.step),point)}}
+ return r
 }
-let busy=new Set();
+const busy=new Set();
+let metricCatalog=null;
+// Share requests between the board, direct run links and reference lines.
+// Updates received while a request is in flight take precedence over its snapshot.
+async function loadPoints(requested){
+ const pending=new Set(),missing=[];
+ for(const r of new Set(requested)){
+  if(!r||r.loaded)continue;
+  if(r.loading)pending.add(r.loading);else missing.push(r)
+ }
+ const v=version, p=project, until=cursor;
+ let queue=Promise.resolve();
+ while(missing.length){
+  const batch=missing.splice(0,16);
+  queue=queue.then(async()=>{
+   if(v!==version)return;
+   const groups=await api('points',{project:p,cursor:until,runs:batch.map(r=>JSON.parse(r.id))});
+   if(v!==version)return;
+   batch.forEach((r,i)=>{
+    if(runs.get(r.id)!==r)return;
+    const points=groups[i].map(([step,time,metrics])=>({step,time,metrics}));
+    if(r.points.length){
+     const merged=new Map(points.map(pt=>[pt.step,pt]));
+     for(const pt of r.points)merged.set(pt.step,pt);
+     r.points=[...merged.values()].sort((a,b)=>a.step-b.step)
+    }else r.points=points;
+    r.names.clear();
+    for(const pt of r.points)for(const k of Object.keys(pt.metrics))r.names.add(k);
+    r.loaded=true
+   })
+  }).finally(()=>{for(const r of batch)delete r.loading});
+  for(const r of batch)r.loading=queue;
+  pending.add(queue)
+ }
+ await Promise.all(pending)
+}
 async function pull(v){
  if(busy.has(v))return;busy.add(v);
  try{let changed=false;while(v===version&&project){let {rows,now}=await api('events?project='+encodeURIComponent(project)+'&after='+cursor);if(v!==version)return;clockOffset=now-Date.now();if(!rows.length&&[...runs.values()].some(r=>r.state!==state(r)))render();for(let [id,d] of rows){event(d);cursor=id}changed||=!!rows.length;if(rows.length<1000){if(changed)render();break}}}
@@ -465,9 +520,10 @@ function offline(){$('live').className='live offline';$('live').textContent='재
 async function poll(){
  try{await refresh();$('login').hidden=true;$('app').hidden=false;$('live').className='live';$('live').textContent='실시간 연결';
  if(firstVisit&&location.hash==='#admin'){location.replace('/admin');return}
+ const initial=firstVisit;
  if(firstVisit){firstVisit=false;await restore();restorePanel()}
  if(project&&!projects.includes(project))$('back').click();
- if(project&&!resizing&&projects.includes(project)){if(revision!==catalog.find(x=>x.name===project)?.revision){if(!$('editor').open&&!$('modal').open)await choose(project)}else{let v=version;await readPrefs(v);await pull(v)}}await checkNotices();
+ if(!initial&&project&&!resizing&&projects.includes(project)){if(revision!==catalog.find(x=>x.name===project)?.revision){if(!$('editor').open&&!$('modal').open)await choose(project)}else{let v=version;await readPrefs(v);await pull(v)}}await checkNotices();
  }catch(e){offline();if(!version&&$('login').hidden){$('login').hidden=false;$('err').textContent='서버 연결을 확인하세요.'}}
  if($('login').hidden)setTimeout(poll,2500)
 }
@@ -478,7 +534,7 @@ function val(r,k){
  if(k==='tags')return runMeta(r).tags.join(', ')||'-';
  if(k==='note')return runMeta(r).note||'-';
  if(k==='locked')return runMeta(r).locked?'잠금':'해제';
- return k==='created'?new Date(r.created).toLocaleString('sv-SE'):k==='step'?r.points.at(-1)?.step??'-':k.startsWith('p:')?r.params[k.slice(2)]??'-':r[k]}
+ return k==='created'?new Date(r.created).toLocaleString('sv-SE'):k==='step'?r.lastStep??'-':k.startsWith('p:')?r.params[k.slice(2)]??'-':r[k]}
 function match(a,[op,b]){let x=String(a).toLowerCase(),y=b.toLowerCase();return op==='='?x===y:op==='>'?+x>+y:op==='<'?+x<+y:x.includes(y)}
 const columnWidths=JSON.parse(localStorage.runWidths||'{}');
 function setWidths(keys){
@@ -598,7 +654,7 @@ async function bulk(action){
  let selected=visible.slice(pageIndex*+$('limit').value,(pageIndex+1)*+$('limit').value).filter(r=>r.checked);if(!selected.length)return alert('목록에서 먼저 체크해 주세요.');
  if(action==='delete'){
  if(!confirm((project||'샘플')+' · 선택한 Run '+selected.length+'개를 휴지통으로 보낼까요?\n'+selected.slice(0,10).map(r=>[r.name,r.user,r.host].join(' / ')).join('\n')))return;
- let v=version;if(project)await api('delete',{project,batch:selected.map(identity)});if(v!==version)return;for(let r of selected)runs.delete(r.id)
+ let v=version;if(project)await api('delete',{project,batch:selected.map(identity)});if(v!==version)return;metricCatalog=null;for(let r of selected)runs.delete(r.id)
  }else for(let r of selected)rememberRun(r,{active:action==='show'});render()
 }
 function toggle(i){
@@ -890,7 +946,7 @@ function lineStyleButtons(group,selected){
  }
  select(selected)
 }
-function referenceEditor(board,cfg){
+function referenceEditor(board,cfg,namesAtOpen){
  const panel=document.createElement('fieldset');
  panel.id='references';
  panel.innerHTML='<div class="row"><b class="grow">기준선</b><button type="button" class="tiny">'+icon('plus')+'기준선 추가</button></div><div class="refList"></div>';
@@ -932,7 +988,10 @@ function referenceEditor(board,cfg){
   for(let r of sources)source.add(new Option([r.name,r.user,r.host].join(' / '),r.id));
   if(ref.source&&!runs.has(sourceId))source.add(new Option('없는 런 · '+ref.source.join(' / '),sourceId));
   if(sourceId)source.value=sourceId;
-  function metrics(wanted){
+  async function metrics(wanted){
+   const r=runs.get(source.value);
+   metric.replaceChildren();
+   if(r&&!r.loaded){await loadPoints([r]);if(runs.get(source.value)!==r)return}
    let names=new Set();
    for(let p of runs.get(source.value)?.points||[])for(let k of Object.keys(p.metrics))names.add(k);
    metric.replaceChildren();
@@ -940,7 +999,7 @@ function referenceEditor(board,cfg){
    if(wanted===ref.metric&&wanted&&!names.has(wanted))metric.add(new Option('기록 없음 · '+wanted,wanted));
    if(wanted&&[...metric.options].some(o=>o.value===wanted))metric.value=wanted
   }
-  const chosen=()=>board.names[$('settings').querySelector('[name=metric]:checked')?.value];
+  const chosen=()=>namesAtOpen[$('settings').querySelector('[name=metric]:checked')?.value];
   source.onchange=()=>metrics(chosen());
   function update(){
    const dynamic=['min','max'].includes(kind.value),epoch=kind.value==='x';
@@ -1046,7 +1105,7 @@ class Board{
  get('newWidget').onclick=()=>this.edit();
  get('reset').onclick=()=>{localStorage.removeItem(this.portraitKey);this.axis.selectedIndex=0;this.sync.checked=true;this.smoothing.value=0;get('smoothVal').value='0.00';this.destroy();this.state={items:[],known:[]};this.defaults(this.names,false);this.save()};
  }
- destroy(){this.mobile=null;for(let c of this.cards.values()){c.obs?.disconnect();c.el.remove()}this.graphs.clear();this.cards.clear();this.state=null;this.source=null}
+ destroy(){this.fetching=null;this.mobile=null;for(let c of this.cards.values()){c.obs?.disconnect();c.el.remove()}this.graphs.clear();this.cards.clear();this.state=null;this.source=null}
  save(){let v=structuredClone(this.state);this.source=v;savePref(this.kind,this.key,v,this.run);this.render()}
  add(type,metrics,colors={},config={}){
  let s={type,metrics,colors,config,id:'w'+Date.now()+Math.random(),x:0,y:0,w:type==='graph'?30:20,h:type==='graph'?17:10};
@@ -1065,8 +1124,10 @@ class Board{
  }
  }
  render(){
-  let groups=new Map(),alpha=+this.smoothing.value/100;
- for(let r of this.run?[this.run]:visible.filter(r=>r.active)){
+  const selected=this.run?[this.run]:visible.filter(r=>r.active);
+ let groups=new Map(),alpha=+this.smoothing.value/100;
+ for(let r of selected){
+ if(!r.loaded)continue;
  let lines=new Map(),t0=r.points[0]?.time;
  for(let d of r.points)for(let [k,y] of Object.entries(d.metrics)){
  if(!lines.has(k))lines.set(k,[]);
@@ -1074,11 +1135,25 @@ class Board{
  line.push({epoch:d.step,elapsed:(d.time-t0)/1000,x:this.axis.selectedIndex?Math.max(prev?.x||0,(d.time-t0)/1000):d.step,y:prev?prev.y*alpha+y*(1-alpha):y,raw:y})}
  for(let [k,line] of lines){if(!groups.has(k))groups.set(k,[]);groups.get(k).push({r,line})}
  }
- let available=new Set();for(let r of this.run?[this.run]:runs.values())for(let p of r.points)for(let k of Object.keys(p.metrics))available.add(k);this.names=[...available].sort();
+ let available=new Set();for(let r of this.run?[this.run]:runs.values())for(let k of r.names)available.add(k);this.names=[...available].sort();
  let source=pref(this.kind,this.key,null);
  if(!this.state||(source!==this.source&&JSON.stringify(this.source)!==JSON.stringify(source))){this.destroy();this.source=source;this.state=structuredClone(source||{items:[],known:[]})}
  this.defaults(this.names.filter(k=>!this.state.known.includes(k)),!source);
- if(!this.run)$('empty').hidden=!!this.names.length;
+ const needed=new Set(selected);
+ for(const item of this.state.items)for(const ref of item.config?.references||[]){
+  if(ref.source&&!ref.hidden)needed.add(runs.get(JSON.stringify(ref.source)))
+ }
+ const missing=[...needed].filter(r=>r&&!r.loaded);
+ if(missing.length&&!this.fetching){
+  const v=version;
+  this.fetching=loadPoints(missing).then(()=>{
+   if(v===version&&(!this.run||this===detailBoard)){this.fetching=null;this.render()}
+  }).catch(()=>{if(v===version){this.fetching=null;offline();setTimeout(()=>{if(v===version&&(!this.run||this===detailBoard))this.render()},3000)}})
+ }
+ if(!this.run){
+  $('empty').hidden=!!this.names.length;
+  this.el.setAttribute('aria-busy',String(!!missing.length))
+ }
  for(let [id,c] of this.cards)if(!this.state.items.includes(c.spec)){c.obs?.disconnect();c.el.remove();this.cards.delete(id);this.graphs.delete(id);if(!this.state.items.some(item=>item.id===id))this.mobile?.delete(id)}
  this.layout();
  for(let s of this.state.items){
@@ -1140,11 +1215,26 @@ class Board{
  }
  }
  }
- edit(s){
- if(!this.names.length)return editor('위젯 추가','먼저 지표를 보내세요.');
+ async edit(s){
  let cfg=s?.config||{},names=this.names;
+ if(!this.run&&[...runs.values()].some(r=>!r.loaded)){
+  const v=version;
+  if(!metricCatalog){
+   editor('지표 목록','<p id="loadingCatalog">지표 이름을 불러오는 중입니다.</p>');
+   const loading=$('loadingCatalog');
+   try{
+    const keys=await api('metric-names?project='+encodeURIComponent(project));
+    if(v!==version||!loading.isConnected||!$('editor').open)return;
+    metricCatalog=keys
+   }finally{
+    if(loading.isConnected)$('editor').close()
+   }
+  }
+  names=[...new Set([...this.names,...metricCatalog])].sort()
+ }
+ if(!names.length)return editor('위젯 추가','먼저 지표를 보내세요.');
  editor(s?'위젯 설정':'위젯 추가','<form id="settings"><label>위젯<select id="kind"><option value="graph">그래프</option><option value="max">최댓값</option><option value="min">최솟값</option></select></label><label>제목<input id="widgetTitle" class="grow" placeholder="자동 · 선택한 지표 이름" maxlength="160" value="'+esc(s?.title||'')+'"></label><div class="metrics">'+names.map((k,i)=>'<div class="metricRow"><label><input name="metric" type="'+(this.run?'checkbox':'radio')+'" value="'+i+'" '+((s?s.metrics.includes(k):!i)?'checked':'')+'><span class="grow">'+esc(k)+'</span></label>'+(this.run?'<button type="button" class="metricColor" title="지표 색상" value="'+(s?.colors[k]||palette[i%10])+'"></button>':'')+'</div>').join('')+'</div><div id="axes">'+['x','y'].map(a=>'<label><b class="grow">'+a.toUpperCase()+'축</b><input type="checkbox" id="'+a+'log" '+(cfg[a+'log']?'checked':'')+'>로그 스케일</label><div class="rangeGrid">'+['min','max'].map(t=>'<label>'+(t==='min'?'하한':'상한')+'<input type="number" step="any" placeholder="자동" id="'+a+t+'" value="'+(cfg[a+t]??'')+'"></label>').join('')+'</div>').join('')+'<p>시간 범위 입력 단위는 초입니다. 빈 범위는 자동입니다. 로그 축에서는 0 이하의 값을 제외합니다.</p>'+['min','max'].map((id,i)=>'<label><input type="checkbox" id="'+id+'" '+(cfg[id]?'checked':'')+'>'+['최소점 표시','최대점 표시','최소값 위젯','최대값 위젯'][i]+'</label>').join('')+'</div><button class="main">저장</button></form>');
- const readReferences=referenceEditor(this,cfg);
+ const readReferences=referenceEditor(this,cfg,names);
  $('kind').value=s?.type||'graph';
  $('kind').onchange=()=>{
   let hide=$('kind').value!=='graph';

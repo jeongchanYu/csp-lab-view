@@ -11,7 +11,7 @@ async function reloadRun(r,tab,metric,grid=false){
  $('editor').close();closeDetail();await refresh();await choose(p);
  if(!runs.has(r.id))return;
  replaceRoute(routeURL(p,r.id)+'&tab='+tab);
- const fresh=runs.get(r.id);details(fresh);
+ const fresh=runs.get(r.id);await loadPoints([fresh]);if(runs.get(r.id)!==fresh)return;details(fresh);
  if(full)$('maximize').click();
  if(grid)workbook(fresh);
  else if(metric&&$('metricName')){$('metricName').value=metric;$('metricName').onchange()}

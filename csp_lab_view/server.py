@@ -2,6 +2,7 @@
 import base64
 import csv
 import getpass
+import gzip
 import hashlib
 import json
 import math
@@ -19,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.13.7-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.13.8-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -55,6 +56,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS owners(project TEXT, run TEXT, source TEXT, PRIMARY KEY(project,run));
         CREATE INDEX IF NOT EXISTS by_source ON owners(source);
         CREATE INDEX IF NOT EXISTS by_run ON events(project,run,step);
+        CREATE INDEX IF NOT EXISTS run_events ON events(project,run,id);
         CREATE INDEX IF NOT EXISTS by_project ON events(project,id);
         """)
         history.setup(db)
@@ -356,13 +358,68 @@ def notify_status(db,p,r,status,stamp):
         db.execute("INSERT INTO notices(project,run,status,stamp) VALUES(?,?,?,?)",(p,r,status,stamp))
 
 
+def project_summary(db, project):
+    # Read the watermark and run headers from the same SQLite snapshot.
+    db.execute("BEGIN")
+    cursor = db.execute("SELECT coalesce(max(id),0) FROM events WHERE project=?", (project,)).fetchone()[0]
+    rows = db.execute("""
+        SELECT e.payload, c.stamp,
+               last.step, json_extract(last.payload,'$.metrics')
+        FROM owners o JOIN events e ON e.id=(
+            SELECT id FROM events WHERE project=o.project AND run=o.run ORDER BY id DESC LIMIT 1)
+        LEFT JOIN events last ON last.id=(
+            SELECT id FROM events WHERE project=o.project AND run=o.run AND step>=0 ORDER BY step DESC LIMIT 1)
+        LEFT JOIN created c ON c.project=o.project AND c.run=o.run
+        WHERE o.project=? AND o.source!='deleted' ORDER BY o.rowid""", (project,))
+    headers = []
+    for raw, created, last_step, metrics in rows:
+        item = json.loads(raw)
+        item["metricNames"] = list(json.loads(metrics)) if metrics else []
+        item["metrics"] = {}
+        item["lastStep"] = last_step
+        item["created"] = item.get("created") or created or item["time"]
+        headers.append(item)
+    db.commit()
+    return dict(cursor=cursor, now=int(time.time()*1000), runs=headers)
+
+
+def chart_points(db, data):
+    project, cursor, batch = name(data["project"]), data["cursor"], data["runs"]
+    if type(cursor) is not int or not 0 <= cursor < 2**63 or not isinstance(batch,list) or not 1 <= len(batch) <= 128:
+        raise ValueError
+    # Return only chart fields. Keep metrics as JSON to avoid decoding parameters
+    # and serializing all the floats again for every epoch.
+    groups = []
+    seen = set()
+    for key in batch:
+        if not isinstance(key,list) or len(key)!=3:
+            raise ValueError
+        run = json.dumps([name(x) for x in key])
+        if run in seen:
+            raise ValueError
+        seen.add(run)
+        rows = db.execute("""
+            SELECT json_array(step, coalesce(json_extract(payload,'$.pointTime'),json_extract(payload,'$.time')),
+                              json_extract(payload,'$.metrics'))
+            FROM events WHERE project=? AND run=? AND step>=0 AND id<=? ORDER BY step""",
+            (project,run,cursor))
+        groups.append("[" + ",".join(row[0] for row in rows) + "]")
+    return ("[" + ",".join(groups) + "]").encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 20
 
-    def reply(self, data, code=200, cookie=None, mime="application/json"):
+    def reply(self, data, code=200, cookie=None, mime="application/json", compress=False):
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False).encode()
+        zipped = compress and len(data)>1024 and "gzip" in {
+            token.strip() for token in self.headers.get("Accept-Encoding","").split(",")}
+        if zipped:
+            data = gzip.compress(data, compresslevel=1)
         self.send_response(code)
+        if zipped:
+            self.send_header("Content-Encoding","gzip")
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
@@ -484,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.7",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.8",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -799,6 +856,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"saved": len(rows)})
         if not post and path == "/api/projects":
             return self.reply([r[0] for r in db.execute("SELECT name FROM projects ORDER BY rowid DESC")])
+        if not post and path == "/api/summary":
+            return self.reply(project_summary(db,name(parse_qs(url.query)["project"][0])),compress=True)
+        if not post and path == "/api/metric-names":
+            # Historical-only metrics are needed when choosing a widget, not at startup.
+            project = name(parse_qs(url.query)["project"][0])
+            rows = db.execute("""SELECT DISTINCT m.key FROM events e, json_each(e.payload,'$.metrics') m
+                                 WHERE e.project=? AND e.step>=0""", (project,))
+            return self.reply([key for key, in rows],compress=True)
+        if post and path == "/api/points":
+            return self.reply(chart_points(db,d),compress=True)
         if not post and path == "/api/events":
             q = parse_qs(url.query)
             rows = db.execute("SELECT id,payload FROM events WHERE project=? AND id>? ORDER BY id LIMIT 1000",

@@ -49,7 +49,7 @@ function addMetrics(r,csv){
    const full=$('modal').classList.contains('maximized');
    $('editor').close();closeDetail();await refresh();await choose(target.project);
    if(!runs.has(r.id))return;
-   details(runs.get(r.id));if(full)$('maximize').click();
+   const fresh=runs.get(r.id);await loadPoints([fresh]);if(runs.get(r.id)!==fresh)return;details(fresh);if(full)$('maximize').click();
    if($('metricName')){$('metricName').value=selected[0];$('metricName').dispatchEvent(new Event('change'));$('editResult').textContent=result.saved+'개 값을 저장했습니다.'}
   }catch(err){error.textContent=err.message;output.replaceChildren();preview=null;button.textContent=csv?'미리보기':'저장'}
   finally{if(!csv||!preview)button.disabled=false;else if(form.isConnected)summary()}
