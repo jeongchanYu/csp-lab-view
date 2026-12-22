@@ -115,3 +115,24 @@ c.top=34;c.bottom=128;
 assert.deepEqual([...ctx.plotPoint(c,80,0)],[80,34]);
 assert.deepEqual([...ctx.plotPoint(c,80,200)],[80,128]);
 console.log('Extrema label layout and inset plot bounds passed');
+
+// Chorded right press is a pointermove. A late contextmenu must not undo twice.
+const mouseEvents={};
+const arm=ctx.cancelOnRightClick({addEventListener:(name,fn)=>mouseEvents[name]=fn});
+let undos=0,menus=0,blockedMoves=0;
+const right={pointerType:'mouse',buttons:3,button:2,preventDefault(){menus++},stopImmediatePropagation(){blockedMoves++}};
+mouseEvents.pointerdown();
+arm(right,()=>undos++);
+mouseEvents.pointermove(right);
+mouseEvents.pointermove({...right,buttons:1});
+mouseEvents.lostpointercapture();
+mouseEvents.contextmenu(right);
+mouseEvents.pointermove({...right,buttons:0});
+assert.deepEqual([undos,menus,blockedMoves],[1,1,2]);
+mouseEvents.pointerdown();
+mouseEvents.contextmenu(right);
+assert.equal(menus,1);
+arm(right,()=>undos++);
+mouseEvents.contextmenu(right);
+assert.deepEqual([undos,menus],[2,2]);
+console.log('Right-click drag cancellation passed');
