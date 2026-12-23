@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.15.0-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.15.1-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -428,9 +428,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        if self.path in ("/terminal","/terminal/"):
-            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-        self.send_header("X-Frame-Options", "DENY")
+        if self.path == "/terminal/frame":
+            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+        self.send_header("X-Frame-Options", "SAMEORIGIN" if self.path=="/terminal/frame" else "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         cookie = cookie or getattr(self, "renew", None)
         if cookie:
@@ -450,6 +450,11 @@ class Handler(BaseHTTPRequestHandler):
                          "/header.js","/header.css","/manual.js","/library.js","/library.css"):
             return self.reply((ROOT/self.path[1:]).read_bytes(),mime="text/javascript" if self.path.endswith(".js") else "text/css")
         if self.path in ("/terminal","/terminal/"):
+            self.send_response(302)
+            self.send_header("Location", "/#terminal")
+            self.end_headers()
+            return
+        if self.path == "/terminal/frame":
             return self.reply((ROOT/"terminal.html").read_bytes(),mime="text/html")
         if self.path in ("/admin","/admin/"):
             return self.reply((ROOT/"admin.html").read_bytes(),mime="text/html")
@@ -529,9 +534,10 @@ class Handler(BaseHTTPRequestHandler):
                      "python" if writer else "web",ip,agent)
         if not post and path in ("/api/terminal","/api/terminal/ws"):
             hosts = getattr(self.server, "ssh_hosts", ())
+            enabled = isinstance(self.connection,ssl.SSLSocket) and getattr(self.server,"terminal_enabled",bool(hosts))
             if path=="/api/terminal":
-                return self.reply({"hosts": hosts})
-            if not hosts or not isinstance(self.connection,ssl.SSLSocket):
+                return self.reply({"hosts": hosts, "enabled": enabled})
+            if not enabled:
                 return self.reply({},403)
             from .terminal import connect
             return connect(self, db, sid)
@@ -560,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.0",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.1",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -912,19 +918,19 @@ def main():
     mode.add_argument("--http", action="store_true", help="Allow HTTP on a network interface")
     parser.add_argument("--start", action="store_true", help="Listen on all interfaces unless --host is specified")
     parser.add_argument("--terminal",action="store_true",help="Enable the HTTPS-only SSH relay")
-    parser.add_argument("--ssh-host",action="append",default=[],metavar="IP[:PORT]",help="Allowed SSH destination (repeatable)")
+    parser.add_argument("--ssh-host",action="append",default=[],metavar="IP[:PORT]",help="Optional SSH restriction (repeatable, default: all destinations)")
     args = parser.parse_args()
     hosts = []
     if args.terminal or args.ssh_host:
-        if not (args.terminal and args.https and args.ssh_host):
-            parser.error("SSH requires --https IP --terminal --ssh-host IP[:PORT]")
+        if not (args.terminal and args.https):
+            parser.error("SSH requires --https IP --terminal")
         try:
             from .terminal import endpoint
-            hosts = sorted(set(map(endpoint,args.ssh_host)))
+            hosts = sorted(set(map(endpoint,args.ssh_host or [])))
         except ImportError as exc:
             parser.error(f"Install csp-lab-view[terminal] on this server ({exc})")
         except ValueError:
-            parser.error("Use --ssh-host IPv4[:port] for each SSH server")
+            parser.error("Use --ssh-host HOST[:port] for each SSH server")
     args.host = args.host or ("0.0.0.0" if args.start else "127.0.0.1")
     if args.https is not None:
         import ipaddress
@@ -958,6 +964,7 @@ def main():
     else:
         instance = Server(address, Handler)
     with instance as server:
+        server.terminal_enabled = args.terminal
         server.ssh_hosts = hosts
         host = args.host
         if host == "0.0.0.0":

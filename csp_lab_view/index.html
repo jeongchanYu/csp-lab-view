@@ -178,6 +178,11 @@ body:has(.boardMax){overflow:hidden}
 .refRow .dynamic{display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .refRow:has(.visibility[aria-pressed=true]){border-style:dashed}
 .refRow .visibility[aria-pressed=true],.refRow .lock[aria-pressed=true]{background:var(--soft);color:var(--a)}
+#app.sshView:not([hidden]){display:flex;flex-direction:column;height:100dvh}
+#app.sshView>#home,#app.sshView>#shell{display:none!important}
+#app.sshView>header{flex:none}
+#sshFrame{display:none;border:0;width:100%;flex:1;min-height:0}
+#app.sshView>#sshFrame{display:block}
 </style><link rel="stylesheet" href="/header.css"><link rel="stylesheet" href="/library.css">
 <section id="login" hidden><svg class="art" viewBox="0 0 1400 500" preserveAspectRatio="none"><g fill="none" stroke="#97243d" opacity=".22" id="waves"></g></svg><form id="auth"><div class="brand"></div><h1>워크스페이스 로그인</h1><p>서버 비밀번호를 입력하세요.</p><input type="password" id="pw" placeholder="서버 비밀번호" aria-label="서버 비밀번호" autocomplete="current-password" required><label><input type="checkbox" id="remember">이 브라우저에서 로그인 유지</label><button class="main">로그인</button><div id="err"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></form></section>
 <div id="app" hidden><header></header>
@@ -410,11 +415,32 @@ $('modal').addEventListener('close',()=>{
  if($('modal').open||!activeDetail)return;
  closeDetail();if(currentRoute().id)replaceRoute(routeURL(project))
 });
+function terminalAppearance(){
+ const w=$('sshFrame')?.contentWindow;
+ if(w?.theme&&w.font){w.theme(document.body.classList.contains('dark'));w.font(+localStorage.font||100)}
+}
+window.addEventListener('appearance',terminalAppearance);
+function switchWorkspace(ssh,p){
+ $('app').classList.toggle('sshView',ssh);
+ const link=$('terminalLink');
+ link.href=ssh?routeURL(p):routeURL(p).replace('#/projects','#terminal');
+ link.innerHTML=ssh?icon('chart')+'학습 차트':icon('terminal')+'SSH';
+ link.title=ssh?'학습 차트로 돌아가기':'SSH 터미널';
+ if(ssh&&!$('sshFrame')){
+  const frame=document.createElement('iframe');
+  frame.id='sshFrame';frame.title='SSH 터미널';frame.allowFullscreen=true;
+  frame.onload=terminalAppearance;frame.src='/terminal/frame';$('app').append(frame)
+ }
+}
 async function restore(){
  if(firstVisit||!$('login').hidden)return;
  let seq=++viewSerial,{p,id}=currentRoute();closeDetail();
- if(!p||!projects.includes(p)){
+ const ssh=location.hash.split('?')[0]==='#terminal';
+ if(!projects.includes(p))p='';
+ switchWorkspace(ssh,p);
+ if(!p){
  clearPage();project='';page(true);$('project').hidden=true;showCatalog();
+ if(ssh){$('back').hidden=false;$('connect').hidden=false;return}
  if(!location.hash.includes('panel=')&&location.hash!==routeURL())replaceRoute(routeURL());return
  }
  if(project!==p)await choose(p);
@@ -546,7 +572,6 @@ async function pull(v){
 function offline(){$('live').className='live offline';$('live').textContent='재연결 중'}
 async function poll(){
  try{await refresh();$('login').hidden=true;$('app').hidden=false;$('live').className='live';$('live').textContent='실시간 연결';
- if(firstVisit&&location.hash==='#terminal'){location.replace('/terminal');return}
  if(firstVisit&&location.hash==='#admin'){location.replace('/admin');return}
  const initial=firstVisit;
  if(firstVisit){firstVisit=false;await restore();restorePanel()}

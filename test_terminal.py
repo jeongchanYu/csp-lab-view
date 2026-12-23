@@ -142,6 +142,17 @@ class TerminalTest(unittest.TestCase):
             self.client()
         self.assertEqual(err.exception.status_code,403)
 
+    def test_unrestricted_terminal(self):
+        self.web.terminal_enabled=True
+        self.web.ssh_hosts=[]
+        self.assertEqual(terminal.endpoint("Lab.Host"),"lab.host:22")
+        for invalid in ("bad host", "http://host", "host:0", "host:65536", "1.2.3.999", "host:"):
+            with self.assertRaises(ValueError):
+                terminal.endpoint(invalid)
+        ws=self.client()
+        ws.send(json.dumps(dict(op="open",target=self.target)))
+        self.assertEqual(json.loads(ws.recv())["type"],"host")
+
     def test_pin_and_profile(self):
         ws=self.client()
         ws.send(json.dumps(dict(op="open",target=self.target)))

@@ -170,7 +170,7 @@ $('fontSize').onclick=()=>{
 
 async function headerApi(path,post=false){
  const res=await fetch('/api/'+path,post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{});
- if(res.status===401){location.replace(location.pathname.startsWith('/terminal')?'/#terminal':adminPage?'/#admin':'/');throw Error('로그인이 필요합니다.')}
+ if(res.status===401){if(parent!==window){parent.location.reload();throw Error('로그인이 필요합니다.')}location.replace(location.pathname.startsWith('/terminal')?'/#terminal':adminPage?'/#admin':'/');throw Error('로그인이 필요합니다.')}
  if(!res.ok)throw Error('요청 실패 ('+res.status+')');
  return res.json()
 }

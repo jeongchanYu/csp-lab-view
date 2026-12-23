@@ -22,11 +22,21 @@ slots = threading.BoundedSemaphore(32)
 
 def endpoint(value):
     host, _, port = value.partition(":")
-    ip = ipaddress.IPv4Address(host)
-    port = int(port or 22)
-    if ip.is_unspecified or ip.is_multicast or not 1 <= port <= 65535:
+    host = host.lower()
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", host):
         raise ValueError("Invalid SSH host")
-    return f"{ip}:{port}"
+    if re.fullmatch(r"[0-9.]+",host):
+        ip = ipaddress.IPv4Address(host)
+        if ip.is_unspecified or ip.is_multicast:
+            raise ValueError("Invalid SSH host")
+    elif any(not part or len(part)>63 or part.startswith("-") or part.endswith("-") for part in host.split(".")):
+        raise ValueError("Invalid SSH host")
+    if _ and not re.fullmatch(r"[0-9]{1,5}",port):
+        raise ValueError("Invalid SSH port")
+    port = int(port or 22)
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid SSH host")
+    return f"{host}:{port}"
 
 
 def startup(data):
@@ -142,7 +152,8 @@ class Relay:
         op = data["op"]
         if not self.transport:
             target = data.get("target")
-            if op!="open" or target not in self.h.server.ssh_hosts:
+            allowed = self.h.server.ssh_hosts
+            if op!="open" or not isinstance(target,str) or endpoint(target)!=target or (allowed and target not in allowed):
                 raise ValueError
             ip, port = target.split(":")
             sock = socket.create_connection((ip,int(port)),timeout=10)

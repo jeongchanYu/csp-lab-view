@@ -1,7 +1,7 @@
 'use strict';
 const storeKey='cspTerminalV1', prefs=JSON.parse(localStorage.getItem(storeKey)||'{"servers":[],"commands":[],"pins":{},"size":14,"palette":"night"}');
 const save=()=>localStorage.setItem(storeKey,JSON.stringify(prefs));
-let hosts=[],current=null,second=null,split='',panel='',panels=0,timer,toastTimer,master=null;
+let enabled=false,hosts=[],current=null,second=null,split='',panel='',panels=0,timer,toastTimer,master=null;
 const sessions=[],mobile=matchMedia('(max-width:850px)');
 function notice(message){
  $('toast').hidden=false;$('toast').textContent=message;clearTimeout(toastTimer);
@@ -94,10 +94,12 @@ async function credentials(p){
  return {key,password:auth.password,remember:!!auth.remember}
 }
 async function profile(p){
- if(!hosts.length)return notice('메인 서버에서 SSH를 활성화하고 접속 대상을 허용하세요.');
+ if(!enabled)return notice('메인 서버에서 SSH를 활성화하세요.');
  const v=await ask(p?'접속 프로필 편집':'서버 추가',
   field('name','서버 이름',p?.name,'required maxlength="64" placeholder="server3"')+
-  '<label>허용된 IP 및 포트<select name="target">'+hosts.map(h=>'<option '+(h===p?.target?'selected':'')+'>'+esc(h)+'</option>').join('')+'</select></label>'+
+  (hosts.length?'<label>허용된 IP 및 포트<select name="target">'+hosts.map(h=>'<option '+(h===p?.target?'selected':'')+'>'+esc(h)+'</option>').join('')+'</select></label>':
+   field('host','IP 또는 호스트 이름',p?.target.split(':')[0],'required maxlength="253" placeholder="192.168.0.21" autocomplete="off"')+
+   field('port','SSH 포트',p?.target.split(':')[1]||'22','required type="number" min="1" max="65535"'))+
   field('user','SSH 사용자',p?.user,'required maxlength="80" autocomplete="off"')+
   field('folder','작업 디렉터리',p?.folder,'placeholder="~/project"')+
   field('conda','Conda 환경',p?.conda,'placeholder="torch213"')+
@@ -105,6 +107,12 @@ async function profile(p){
   check('star','즐겨찾기',p?.star)+(p?.secret?check('forget','저장한 비밀번호 삭제',false):'')+
   '<p>프로필은 이 브라우저에 저장됩니다. 비밀번호 저장은 연결 시 선택하세요. 기존 tmux 세션은 자체 작업 환경을 유지합니다.</p>','저장');
  if(!v)return;
+ if(!hosts.length){
+  const host=v.host.trim().toLowerCase();
+  if(host.split('.').some(part=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))||
+     (/^[0-9.]+$/.test(host)&&(host.split('.').length!==4||host.split('.').some(n=>+n>255||String(+n)!==n))))return notice('IP 또는 호스트 이름을 확인하세요.');
+  v.target=host+':'+Number(v.port);delete v.host;delete v.port
+ }
  if(!v.name.trim()||!v.user.trim()||[v.conda,v.tmux].some(n=>n&&!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$/.test(n)))return notice('이름, 계정과 환경 이름을 확인하세요.');
  if(!p){p={id:crypto.randomUUID()};prefs.servers.push(p)}
  if(v.target!==p.target||v.user!==p.user||v.forget)delete p.secret;
@@ -224,7 +232,7 @@ $('newTab').onclick=()=>{
  $('workspace').classList.remove('fold');if(!prefs.servers.length)profile()
 };
 function connect(p){
- if(!p||!hosts.includes(p.target))return notice('허용된 서버 목록에서 프로필 주소를 확인하세요.');
+ if(!enabled||!p||(hosts.length&&!hosts.includes(p.target)))return notice('허용된 서버 목록에서 프로필 주소를 확인하세요.');
  const original=p;p={...p};
  if(!crypto.subtle)return notice('인증서를 신뢰 등록하고 HTTPS로 접속하세요.');
  if(mobile.matches)$('workspace').classList.add('fold');
@@ -282,7 +290,7 @@ function connect(p){
    }else if(msg.type==='reply'){
     const request=s.requests.get(msg.id);s.requests.delete(msg.id);
     if(request){if(msg.error)request.reject(Error(msg.error));else request.resolve(msg)}
-   }else if(msg.type==='expired'){s.ready=false;location.replace('/#terminal')}
+   }else if(msg.type==='expired'){s.ready=false;parent.location.reload()}
    else if(msg.type==='error')throw Error(msg.error)
   }catch(err){s.reason=err.message;socket.close()}
  };
@@ -435,23 +443,23 @@ window.addEventListener('storage',e=>{
 });
 async function init(){
  const config=await headerApi('terminal');
- hosts=config.hosts;
- $('add').disabled=$('newTab').disabled=$('lock').disabled=!hosts.length;
- $('begin').hidden=!hosts.length;
- if(hosts.length){
+ hosts=config.hosts;enabled=config.enabled;
+ $('add').disabled=$('newTab').disabled=$('lock').disabled=!enabled;
+ $('begin').hidden=!enabled;
+ if(enabled){
   $('welcome').textContent='왼쪽에서 서버를 선택하세요. 새 탭을 열어 여러 세션을 함께 사용할 수 있습니다.';
   serverList();
   const last=prefs.servers.find(p=>p.id===sessionStorage.lastTerminal);
-  if(last&&hosts.includes(last.target))$('empty').append(button(last.name+' 재접속',()=>connect(last)))
+  if(last&&(!hosts.length||hosts.includes(last.target)))$('empty').append(button(last.name+' 재접속',()=>connect(last)))
  }else{
-  $('welcome').textContent='SSH가 꺼져 있습니다. 메인 서버에서 HTTPS와 접속을 허용할 SSH 서버를 설정하세요.';
+  $('welcome').textContent='SSH가 꺼져 있습니다. 메인 서버에서 HTTPS와 --terminal 옵션을 켜세요.';
   $('help').hidden=false;
-  $('help').textContent='python -m pip install --upgrade "csp-lab-view[terminal] @ git+https://github.com/jeongchanYu/csp-lab-view.git"\n\n예시 · 실제 웹 서버 IP, 포트와 학습 서버 주소로 바꾸세요.\npython -m csp_lab_view --start --https 192.168.0.20 --port 5001 --terminal --ssh-host 192.168.0.21:22'
+  $('help').textContent='python -m pip install --upgrade "csp-lab-view[terminal] @ git+https://github.com/jeongchanYu/csp-lab-view.git"\n\n예시 · 실제 웹 서버 IP와 포트로 바꾸세요.\npython -m csp_lab_view --start --https 192.168.0.20 --port 5001 --terminal'
  }
  async function poll(){
   try{await checkNotices();$('live').textContent='실시간 연결'}catch{$('live').textContent='재연결 중'}
   setTimeout(poll,5000)
  }
- poll()
+ if(parent===window)poll()
 }
 init().catch(()=>{$('welcome').textContent='로그인 상태와 서버 연결을 확인하세요.'})

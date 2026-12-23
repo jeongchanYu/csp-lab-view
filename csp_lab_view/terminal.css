@@ -70,3 +70,5 @@ form .check{display:flex;align-items:center}
  .paneTitle{flex-wrap:wrap;gap:2px}.paneTitle button{font-size:11px}
 }
 #closeSide{display:none}@media(max-width:850px){#closeSide{display:block}}
+
+body>header{display:none}
