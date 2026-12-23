@@ -443,8 +443,22 @@ async function monitor(area,token){
   try{
    const result=await rpc(s,'gpu');
    for(const [i,name,load,used,total,heat] of result.gpus){
-    const bar=make('progress');bar.max=100;bar.value=Number(load)||0;
-    box.append(make('p','',i+' · '+name),bar,make('small','',load+'% · '+heat+'°C · '+used+' / '+total+' MiB'))
+    const card=make('div','gpuStats');
+    card.append(make('p','',i+' · '+name+(Number.isFinite(Number(heat))?' · '+heat+'°C':'')));
+    const meter=(label,value,max,cls,caption)=>{
+     const valid=value?.trim()&&max>0&&Number.isFinite(+max)&&+value>=0&&+value<=max;
+     const row=make('small','row');
+     row.append(make('span','grow',label),make('b','',valid?Math.round(value/max*100)+'%':'—'));
+     card.append(row);
+     if(!valid)return;
+     const bar=make('progress',cls);
+     bar.max=max;bar.value=value;bar.setAttribute('aria-label','GPU '+i+' '+label);
+     card.append(bar);
+     if(caption)card.append(make('small','capacity',caption))
+    };
+    meter('사용률',load,100,'compute');
+    meter('메모리',used,+total,'memory',used+' / '+total+' MiB');
+    box.append(card)
    }
   }catch(err){box.append(make('p','',err.message))}
  }));

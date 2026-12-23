@@ -50,7 +50,12 @@ nav,#tools,footer{background:var(--paper);padding:7px 10px;border-bottom:1px sol
 #contents{overflow-wrap:anywhere}
 #contents .item{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 #contents pre{white-space:pre-wrap;overflow-wrap:anywhere}
-#contents progress{width:100%;accent-color:#aa425d}
+#contents progress{display:block;width:100%;accent-color:#aa425d}
+#contents progress.memory{accent-color:#3882c4}
+.gpuStats{margin-top:8px;font-variant-numeric:tabular-nums}
+.gpuStats+.gpuStats{padding-top:10px;border-top:1px solid var(--line)}
+.gpuStats .row{margin-top:4px}
+.gpuStats .capacity{display:block;text-align:right}
 #contents .file{display:block;text-align:left;width:100%;overflow:hidden;text-overflow:ellipsis;margin:4px 0}
 #contents .row{flex-wrap:wrap}
 footer{justify-content:space-between;font-size:.87em;overflow-wrap:anywhere}
