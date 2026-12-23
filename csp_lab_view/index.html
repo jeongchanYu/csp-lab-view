@@ -214,9 +214,11 @@ $('auth').onsubmit=async e=>{e.preventDefault();try{await api('login',{password:
 window.addEventListener('appearance',()=>{for(let c of charts.values())draw(c)});
 function modal(title,content){$('body').innerHTML='<div class="row"><h2 class="grow">'+title+'</h2><button style="margin-bottom:18px" class="icon" onclick="$(\'modal\').close()">'+icon('close')+'</button></div>'+content;$('modal').showModal()}
 $('connect').onclick=()=>{
+ const https=location.protocol==='https:';
+ const serverIP=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)&&location.hostname!=='127.0.0.1'?location.hostname:'192.168.0.20';
  let url=location.origin,projectName=JSON.stringify(project),sample=[
  'from csp_lab_view import Run','import time','',
- 'run = Run(', '    project='+projectName+',','    name="baseline",','    user="minsu",','    params={"lr": 0.001, "batch": 32},','    url=None,','    password=None,','    timeout=30,','    upload_code=False,','    entry_file=None,','    code_files=None,','    code_dirs=None,','    auto_start=True,','    async_upload=True,',')',
+ 'run = Run(', '    project='+projectName+',','    name="baseline",','    user="minsu",','    params={"lr": 0.001, "batch": 32},','    url=None,','    password=None,','    ca_file=None,','    timeout=30,','    upload_code=False,','    entry_file=None,','    code_files=None,','    code_dirs=None,','    auto_start=True,','    async_upload=True,',')',
  'for epoch in range(20):','    run.log(epoch, {"train/loss": 1 / (epoch + 1),','                    "test/loss": 1.2 / (epoch + 1) + 0.03})','    time.sleep(1)','run.finish()'].join('\n');
  function code(s){return snippet(s,s.startsWith('$')?'ps1':s.startsWith('export')||s.startsWith('python ')?'sh':'py')}
  const opts=[
@@ -248,13 +250,19 @@ $('connect').onclick=()=>{
   "url",
   "str | None",
   "None",
-  "메인 서버의 HTTP 주소입니다. 생략하면 CSP_LAB_VIEW_URL을 읽습니다. 예를 들어 http://192.168.0.20:8765처럼 실제 서버의 포트까지 지정하세요."
+  "메인 서버의 HTTPS 또는 HTTP 주소입니다. 생략하면 CSP_LAB_VIEW_URL을 읽습니다. HTTPS에서는 인증서에 등록된 IP와 실제 포트를 사용하세요."
  ],
  [
   "password",
   "str | None",
   "None",
   "웹 로그인과 같은 비밀번호입니다. 생략하면 CSP_LAB_VIEW_PASSWORD를 읽습니다. 소스 파일을 첨부할 때는 비밀번호가 포함되지 않도록 환경 변수를 사용하세요."
+ ],
+ [
+  "ca_file",
+  "str | Path | None",
+  "None",
+  "학습 PC에 복사한 PEM 형식의 ca.crt 경로입니다. ca_file을 생략하면 CSP_LAB_VIEW_CA를 확인하고, 둘 다 없으면 시스템 기본 인증서로 검증합니다. HTTP에서는 두 설정을 모두 비워 두세요."
  ],
  [
   "timeout",
@@ -302,23 +310,25 @@ $('connect').onclick=()=>{
  function arg([name,type,def,desc]){return '<div class="arg"><code>'+esc(name)+'</code><small>'+esc(type)+'　·　'+(def==='필수'?def:'기본값 '+esc(def))+'</small><p>'+esc(desc)+'</p></div>'}
  modal('학습 서버 연결 · 사용 설명서','<div id="guide"><p><b>'+esc(project)+'</b> 프로젝트에 학습 지표를 보내는 방법입니다. 웹 로그인과 같은 비밀번호를 사용합니다.</p>'+
  '<h3>1. 설치와 실행</h3><p>웹 서버와 학습 PC에서 Python 3.10 이상을 사용하세요. 아래 명령으로 GitHub에서 같은 버전을 설치합니다.</p>'+code('python -m pip install --upgrade git+https://github.com/jeongchanYu/csp-lab-view.git')+
- '<p>웹 서버에서만 아래 명령을 실행합니다. 이미 접속한 이 서버가 동작 중이라면 다시 실행할 필요가 없습니다. 처음에는 8자 이상의 비밀번호를 등록합니다.</p>'+code('python -m csp_lab_view --start --port '+(location.port||80)+' --data ./csp-lab-view-data')+
- '<h3>2. 학습 PC에서 주소와 비밀번호 설정</h3><p>현재 접속 주소는 '+esc(url)+' 입니다. 다른 PC에서는 127.0.0.1 또는 localhost 대신 서버의 실제 IP를 사용하세요. password 부분에 웹 로그인 비밀번호를 입력하세요. 터미널 기록에 남을 수 있습니다. HTTP는 암호화되지 않으므로 내부망이나 VPN에서 사용하세요.</p>'+
- '<b>Windows PowerShell</b>'+code('$env:CSP_LAB_VIEW_URL = "'+url+'"\n$env:CSP_LAB_VIEW_PASSWORD = "password"')+
- '<b>Linux · macOS (Bash)</b>'+code('export CSP_LAB_VIEW_URL="'+url+'"\nexport CSP_LAB_VIEW_PASSWORD="password"')+
+ '<p>웹 서버에서만 아래 명령을 실행합니다. 이미 접속한 이 서버가 동작 중이라면 다시 실행할 필요가 없습니다. 처음에는 8자 이상의 비밀번호를 등록합니다.</p>'+code('python -m csp_lab_view --start '+(https?'--https '+serverIP+' ':'')+'--port '+(location.port||(https?443:80))+' --data ./csp-lab-view-data')+
+ '<h3>2. 학습 PC에서 주소와 비밀번호 설정</h3><p>현재 접속 주소는 '+esc(url)+' 입니다. 다른 PC에서는 127.0.0.1 또는 localhost 대신 서버의 실제 IP를 사용하세요. password 부분에 웹 로그인 비밀번호를 입력하세요. 터미널 기록에 남을 수 있습니다.</p>'+
+ (https?'<p>자체 HTTPS의 경우 메인 서버 데이터 폴더의 <b>certificates/ca.crt</b>만 신뢰할 수 있는 경로로 각 학습 PC에 복사하세요. 아래 경로와 IP는 실제 값으로 바꾸세요. 개인키(.key)는 공유하지 마세요. 시스템이 이미 신뢰하는 인증서라면 CA 설정을 생략해도 됩니다.</p>':'<p>HTTP는 암호화되지 않습니다. 신뢰하는 내부망이나 VPN에서만 사용하세요.</p>')+
+ '<b>Windows PowerShell</b>'+code('$env:CSP_LAB_VIEW_URL = "'+url+'"\n$env:CSP_LAB_VIEW_PASSWORD = "password"'+(https?'\n$env:CSP_LAB_VIEW_CA = "$HOME\\ca.crt"':''))+
+ '<b>Linux · macOS (Bash)</b>'+code('export CSP_LAB_VIEW_URL="'+url+'"\nexport CSP_LAB_VIEW_PASSWORD="password"'+(https?'\nexport CSP_LAB_VIEW_CA="$HOME/ca.crt"':''))+
+ (https?'<p>환경변수 대신 Run에 파일 경로를 직접 지정할 수도 있습니다. 주소와 비밀번호는 위 환경변수를 사용합니다.</p>'+code('run = Run(project='+projectName+', name="baseline", ca_file="~/ca.crt")'):'')+
  '<p>같은 runs.db로 재시작하면 비밀번호는 유지됩니다. 위 명령은 현재 터미널에만 적용되므로 계속 쓰려면 OS나 학습 서비스의 환경 변수에 저장하세요. 비밀번호는 업로드할 코드에 쓰지 마세요.</p>'+
  '<h3>3. 예제로 연결해 보기</h3><p>모델이나 GPU 없이도 두 개의 학습 곡선을 그려 볼 수 있어요. 아래 코드를 <b>train.py</b>로 저장하세요. 이미 같은 PC에서 같은 사용자로 baseline을 썼다면 name을 바꿔 주세요.</p>'+code(sample)+
  '<p>2번에서 주소와 비밀번호를 설정한 터미널에서 실행하세요.</p>'+code('python train.py')+
  '<p>실행 목록에서 <b>baseline</b>을 눌러 <b>그래프 비교</b>를 열어 보세요. 매초 train/loss와 test/loss에 점이 하나씩 추가되고, 약 20초 뒤 런이 완료되면 연결에 성공한 거예요.</p>'+
  '<h4>내 학습에 맞게 바꾸려면?</h4><p>먼저 project와 name을 정하고, params에 학습률이나 배치 크기를 넣어 보세요. 나머지는 기본값으로 시작해도 됩니다. 필요한 항목을 펼치면 자세한 설명을 볼 수 있어요.</p>'+
  '<details><summary>런 이름과 학습 설정</summary>'+opts.slice(0,4).map(arg).join('')+'</details>'+
- '<details><summary>서버 주소, 비밀번호와 대기 시간</summary>'+opts.slice(4,7).map(arg).join('')+'</details>'+
+ '<details><summary>서버 주소, 비밀번호, 인증서와 대기 시간</summary>'+opts.slice(4,8).map(arg).join('')+'</details>'+
  '<details><summary>소스 파일과 폴더도 함께 저장하려면?</summary>'+
  '<p>메인 파일과 같은 폴더의 Python 파일만 저장하려면 아래처럼 설정하세요.</p>'+code('run = Run(project='+projectName+', name="baseline-code", upload_code=True)')+
  '<p>추가 파일과 폴더도 저장하려면 다음처럼 지정합니다. 실제로 존재하는 경로만 넣으세요. 첨부한 파일은 런 상세의 코드 파일 탭에서 확인할 수 있습니다.</p>'+
  code('run = Run(\n    project='+projectName+',\n    name="baseline-extra",\n    upload_code=True,\n    code_files=["config.yaml"],\n    code_dirs=["models"],\n)')+
- opts.slice(7,11).map(arg).join('')+'</details>'+
- '<details><summary>런 등록 시점과 비동기 전송</summary>'+opts.slice(11).map(arg).join('')+'</details>'+
+ opts.slice(8,12).map(arg).join('')+'</details>'+
+ '<details><summary>런 등록 시점과 비동기 전송</summary>'+opts.slice(12).map(arg).join('')+'</details>'+
 
 
 

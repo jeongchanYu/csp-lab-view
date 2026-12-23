@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import ssl
 import sys
 import threading
 import time
@@ -24,7 +25,7 @@ def _report(message):
 
 
 def shared(transport):
-    key = (os.getpid(), transport.url, transport.timeout, transport._password)
+    key = (os.getpid(), transport.destination, transport.timeout, transport._password)
     with _guard:
         if key not in _boxes:
             _boxes[key] = Outbox(transport)
@@ -44,7 +45,7 @@ class Outbox:
         self.transport = transport
         root = Path(os.getenv("CSP_LAB_VIEW_QUEUE_DIR") or Path.home() / ".csp_lab_view" / "outbox")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.path = root.resolve() / (hashlib.sha256(transport.url.encode()).hexdigest() + ".db")
+        self.path = root.resolve() / (hashlib.sha256(transport.destination.encode()).hexdigest() + ".db")
         self.path.touch(mode=0o600, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
             db.executescript("""
@@ -139,6 +140,9 @@ class Outbox:
             return self.drain()
         except (OSError, HTTPException, ValueError, KeyError, TypeError, sqlite3.Error) as error:
             if not self.offline:
+                reason = getattr(error, "reason", error)
+                if isinstance(reason, ssl.SSLCertVerificationError):
+                    _report(f"HTTPS verification failed: {reason.verify_message}. Check server address and CA.")
                 _report(f"Upload unavailable ({type(error).__name__}). Saved locally in {self.path}. "
                         f"Retrying in {RETRY_SECONDS}s while running.")
                 self.offline = True

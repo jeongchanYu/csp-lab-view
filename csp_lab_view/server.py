@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import sqlite3
+import ssl
 from . import admin, history, library
 import time
 from contextlib import closing
@@ -20,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.13.10-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.14.0-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -410,6 +411,10 @@ def chart_points(db, data):
 class Handler(BaseHTTPRequestHandler):
     timeout = 20
 
+    @property
+    def cookie_name(self):
+        return "__Host-csp_sid" if isinstance(self.connection, ssl.SSLSocket) else "http_sid"
+
     def reply(self, data, code=200, cookie=None, mime="application/json", compress=False):
         if not isinstance(data, bytes):
             data = json.dumps(data, ensure_ascii=False).encode()
@@ -428,7 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         cookie = cookie or getattr(self, "renew", None)
         if cookie:
             age = "; Max-Age=0" if cookie == "-" else (f"; Max-Age={TTL}" if getattr(self, "renew", None) else "")
-            self.send_header("Set-Cookie", f"http_sid={cookie}; HttpOnly; SameSite=Strict; Path=/{age}")
+            secure = "; Secure" if isinstance(self.connection, ssl.SSLSocket) else ""
+            self.send_header("Set-Cookie", f"{self.cookie_name}={cookie}; HttpOnly; SameSite=Strict; Path=/{age}{secure}")
         self.end_headers()
         self.wfile.write(data)
 
@@ -480,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(size))
             if not isinstance(d, dict):
                 raise ValueError
-        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("http_sid")
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get(self.cookie_name)
         sid = cookie.value if cookie else ""
         if post and login:
             credentials = db.execute("SELECT salt,verifier FROM settings").fetchone()
@@ -541,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.13.10",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.14.0",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
@@ -888,27 +894,49 @@ def main():
     parser.add_argument("--host", default=os.getenv("CSP_LAB_VIEW_HOST"))
     parser.add_argument("--port", type=int, default=int(os.getenv("CSP_LAB_VIEW_PORT", "8765")))
     parser.add_argument("--data", type=Path, default=os.getenv("CSP_LAB_VIEW_DATA", "csp-lab-view-data"))
-    parser.add_argument("--http", action="store_true", help="Allow HTTP on a network interface")
-    parser.add_argument("--start", action="store_true", help="Start HTTP on all interfaces unless --host is specified")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--https", metavar="IP", help="Serve HTTPS with a local CA for the client-facing IPv4 address")
+    mode.add_argument("--http", action="store_true", help="Allow HTTP on a network interface")
+    parser.add_argument("--start", action="store_true", help="Listen on all interfaces unless --host is specified")
     args = parser.parse_args()
     args.host = args.host or ("0.0.0.0" if args.start else "127.0.0.1")
-    args.http = args.http or args.start
+    if args.https is not None:
+        import ipaddress
+        try:
+            if ipaddress.IPv4Address(args.https).is_unspecified:
+                raise ValueError
+        except ValueError:
+            parser.error("--https requires the IPv4 address used by clients, e.g. --https 192.168.0.20")
     if not 1 <= args.port <= 65535:
         parser.error("Invalid port")
-    if args.host not in ("127.0.0.1","localhost"):
-        if not args.http:
+    if not args.https and args.host not in ("127.0.0.1","localhost"):
+        if not (args.http or args.start):
             parser.error("Use --start or --http for network access")
         print("Warning: HTTP is unencrypted. Restrict access to a trusted LAN or VPN.")
     args.data.mkdir(mode=0o700, parents=True, exist_ok=True)
     DB = args.data / "runs.db"
     setup()
     address = (args.host, args.port)
-    with Server(address, Handler) as server:
+    scheme = "https" if args.https else "http"
+    if args.https:
+        import shutil
+        import subprocess
+        from .tls import SecureServer
+        if not shutil.which("openssl"):
+            parser.error("HTTPS requires openssl on the server (Ubuntu: sudo apt install openssl)")
+        try:
+            instance = SecureServer(address, Handler, args.data, args.https)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            parser.error(f"HTTPS startup failed: {error}")
+        print("Client CA file:", instance.data / "certificates" / "ca.crt")
+    else:
+        instance = Server(address, Handler)
+    with instance as server:
         host = args.host
         if host == "0.0.0.0":
-            print(f"Listening on all interfaces. Remote URL: http://<server-ip>:{args.port}")
+            print(f"Listening on all interfaces. Remote URL: {scheme}://{args.https or '<server-ip>'}:{args.port}")
             host = "127.0.0.1"
-        print(f"CSP Lab View http://{host}:{args.port}")
+        print(f"CSP Lab View {scheme}://{host}:{args.port}")
         wheel = Path.cwd()/WHEEL
         if wheel.is_file() and not wheel.is_symlink():
             server.wheel=wheel.read_bytes()

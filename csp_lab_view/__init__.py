@@ -9,11 +9,13 @@ import getpass
 import json
 import os
 import socket
+import ssl
+import hashlib
 import threading
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -46,6 +48,8 @@ def _snapshot(entry_file, files, folders):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Expected a regular file: {path}")
         real = path.resolve()
+        if real.parent.name == "certificates" and real.name in ("ca.key", "server.key"):
+            raise ValueError("Private server keys cannot be attached")
         if real in seen:
             return
         if label in result:
@@ -144,14 +148,28 @@ def _encode_params(params):
 
 
 class Transport:
-    def __init__(self, url, password, timeout):
+    def __init__(self, url, password, timeout, ca_file=None):
         self.url = url.rstrip("/") + "/api/log"
         dest = urlsplit(self.url)
-        if dest.scheme != "http" or not dest.hostname or dest.username is not None:
-            raise ValueError("Use http://IP:PORT")
+        if dest.scheme not in ("http","https") or not dest.hostname or dest.username is not None:
+            raise ValueError("Use https://IP:PORT or http://IP:PORT")
         if not password:
             raise ValueError("Set CSP_LAB_VIEW_PASSWORD to the dashboard password")
-        self._open = build_opener(NoRedirect).open
+        if ca_file is None:
+            ca_file = os.getenv("CSP_LAB_VIEW_CA") or None
+        self.destination = self.url
+        if dest.scheme == "https":
+            if ca_file is not None:
+                pem = Path(ca_file).expanduser().read_bytes()
+                context = ssl.create_default_context(cadata=pem.decode("ascii"))
+                self.destination += "#" + hashlib.sha256(pem).hexdigest()
+            else:
+                context = ssl.create_default_context()
+            self._open = build_opener(NoRedirect, HTTPSHandler(context=context)).open
+        else:
+            if ca_file is not None:
+                raise ValueError("ca_file / CSP_LAB_VIEW_CA requires an https:// URL")
+            self._open = build_opener(NoRedirect).open
         self._password = password
         self._session = None
         self.timeout = timeout
@@ -180,7 +198,7 @@ class Transport:
 class Run:
     def __init__(self, project, name=None, *, user=None, params=None, url=None, password=None, timeout=30,
                  upload_code=False, entry_file=None, code_files=None, code_dirs=None, auto_start=True,
-                 async_upload=True):
+                 async_upload=True, ca_file=None):
         self.params = {} if params is None else params
         self._stop = threading.Event()
         self._worker = None
@@ -192,7 +210,7 @@ class Run:
         self.async_upload = async_upload
         self._box = None
         self._transport = Transport(url or os.environ["CSP_LAB_VIEW_URL"],
-                                    password or os.getenv("CSP_LAB_VIEW_PASSWORD"), timeout)
+                                    password or os.getenv("CSP_LAB_VIEW_PASSWORD"), timeout, ca_file)
         self.url = self._transport.url
         if type(upload_code) is not bool:
             raise TypeError("upload_code must be True or False")
