@@ -1,0 +1,263 @@
+"""Optional HTTPS-only SSH relay. One authenticated WebSocket owns one SSH transport."""
+import base64
+import hashlib
+import io
+import ipaddress
+import json
+import re
+import select
+import shlex
+import socket
+import stat
+import threading
+import time
+
+import paramiko
+from wsproto import ConnectionType, WSConnection
+from wsproto import events as ws
+from wsproto.utilities import ProtocolError
+
+slots = threading.BoundedSemaphore(32)
+
+
+def endpoint(value):
+    host, _, port = value.partition(":")
+    ip = ipaddress.IPv4Address(host)
+    port = int(port or 22)
+    if ip.is_unspecified or ip.is_multicast or not 1 <= port <= 65535:
+        raise ValueError("Invalid SSH host")
+    return f"{ip}:{port}"
+
+
+def startup(data):
+    folder, env, tmux = (data.get(k, "") for k in ("folder", "conda", "tmux"))
+    if any(not isinstance(v,str) or len(v)>1024 or not v.isprintable() for v in (folder,env,tmux)):
+        raise ValueError
+    if any(v and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}", v) for v in (env,tmux)):
+        raise ValueError
+    commands = []
+    if folder:
+        path = '"$HOME"/' + shlex.quote(folder[2:]) if folder.startswith("~/") else shlex.quote(folder)
+        commands.append("cd -- " + path)
+    if env:
+        commands.append("conda activate " + shlex.quote(env))
+    if tmux:
+        commands.append("tmux new-session -A -s " + shlex.quote(tmux))
+    return " && ".join(commands)
+
+
+def key_from_text(text, password):
+    for cls in (paramiko.Ed25519Key, paramiko.ECDSAKey, paramiko.RSAKey):
+        try:
+            return cls.from_private_key(io.StringIO(text), password=password or None)
+        except (paramiko.SSHException, ValueError, TypeError):
+            continue
+    raise ValueError("Invalid private key")
+
+
+def size(data):
+    return {"width":max(10,min(500,int(data["cols"]))),"height":max(2,min(250,int(data["rows"])))}
+
+
+class Files:
+    """Chunk transfers use an exclusive handle so uploads cannot replace existing files."""
+    def __init__(self, transport):
+        self.transport = transport
+        self.client = self.handle = None
+
+    def close_file(self):
+        if self.handle:
+            self.handle.close()
+            self.handle = None
+
+    def close(self):
+        self.close_file()
+        if self.client:
+            self.client.close()
+
+    def request(self, data):
+        if not self.client:
+            channel = self.transport.open_session(timeout=10)
+            channel.settimeout(20)
+            channel.invoke_subsystem("sftp")
+            self.client = paramiko.SFTPClient(channel)
+        sftp = self.client
+        op, path = data["action"], data.get("path","")
+        if op == "list":
+            path = sftp.normalize(path or ".")
+            items = []
+            for f in sftp.listdir_iter(path):
+                if len(items)>=5000:
+                    raise ValueError("Directory too large")
+                if f.filename in (".","..") or "/" in f.filename:
+                    continue
+                items.append([f.filename,stat.S_ISDIR(f.st_mode),f.st_size])
+            return dict(path=path,items=items)
+        if op == "mkdir":
+            sftp.mkdir(path)
+        elif op in ("upload","download"):
+            self.close_file()
+            self.handle = sftp.open(path,"wx" if op=="upload" else "rb")
+            self.writing = op=="upload"
+            return dict(size=0 if self.writing else self.handle.stat().st_size)
+        elif op == "read" and self.handle and not self.writing:
+            return dict(chunk=base64.b64encode(self.handle.read(65536)).decode())
+        elif op == "write" and self.handle and self.writing:
+            self.handle.write(base64.b64decode(data["chunk"],validate=True))
+        elif op == "end":
+            self.close_file()
+        else:
+            raise ValueError
+        return {}
+
+
+def gpu_status(transport):
+    with transport.open_session(timeout=5) as ch:
+        ch.settimeout(6)
+        ch.exec_command("nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits")
+        output = ch.makefile("rb").read(65536).decode("utf8","replace").strip()
+        if not output or len(output)>=65536 or not ch.status_event.wait(2) or ch.recv_exit_status()!=0:
+            raise ValueError
+        return [line.split(", ") for line in output.splitlines()]
+
+
+def active(db, sid):
+    return db.execute("SELECT 1 FROM sessions WHERE id=? AND (expires=0 OR expires>?)",
+                      (sid,time.time())).fetchone() is not None
+
+
+class Relay:
+    def __init__(self, h, db, sid):
+        self.h, self.db, self.sid = h, db, sid
+        self.sock = h.connection
+        self.ws = WSConnection(ConnectionType.SERVER)
+        self.buffer = ""
+        self.transport = self.channel = self.files = None
+        self.deadline = time.monotonic()+120
+
+    def send(self, **fields):
+        self.sock.sendall(self.ws.send(ws.TextMessage(data=json.dumps(fields,ensure_ascii=False))))
+
+    def process(self, data):
+        op = data["op"]
+        if not self.transport:
+            target = data.get("target")
+            if op!="open" or target not in self.h.server.ssh_hosts:
+                raise ValueError
+            ip, port = target.split(":")
+            sock = socket.create_connection((ip,int(port)),timeout=10)
+            self.transport = t = paramiko.Transport(sock)
+            t.auth_timeout = 15
+            t.channel_timeout = 12
+            t.start_client(timeout=12)
+            key = t.get_remote_server_key()
+            self.pin = "SHA256:"+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
+            self.send(type="host",pin=self.pin,algorithm=key.get_name())
+        elif not self.channel:
+            if op!="login" or data.get("pin")!=self.pin or not active(self.db,self.sid):
+                raise ValueError
+            t = self.transport
+            command = startup(data)
+            if data.get("key"):
+                t.auth_publickey(data["user"],key_from_text(data.pop("key"),data.pop("password")))
+            else:
+                t.auth_password(data["user"],data.pop("password"),fallback=False)
+            if not t.is_authenticated():
+                raise paramiko.AuthenticationException
+            t.set_keepalive(20)
+            self.channel = ch = t.open_session(timeout=12)
+            ch.settimeout(15)
+            ch.get_pty(term="xterm-256color",**size(data))
+            ch.invoke_shell()
+            if command:
+                ch.sendall((command+"\n").encode())
+            self.files = Files(t)
+            self.send(type="ready")
+        elif op=="input":
+            self.channel.sendall(data["data"].encode())
+        elif op=="resize":
+            self.channel.resize_pty(**size(data))
+        elif op=="gpu" or op=="file":
+            try:
+                result = dict(gpus=gpu_status(self.transport)) if op=="gpu" else self.files.request(data)
+                self.send(type="reply",id=data["id"],**result)
+            except (OSError,EOFError,ValueError,paramiko.SSHException):
+                self.send(type="reply",id=data["id"],error="GPU 정보를 읽지 못했습니다." if op=="gpu" else
+                          "SFTP 요청 실패 · 경로, 권한, 중복 파일명과 연결 상태를 확인하세요.")
+        else:
+            raise ValueError
+
+    def run(self):
+        self.ws.initiate_upgrade_connection([(k.encode(),v.encode("latin1")) for k,v in self.h.headers.items()],self.h.path)
+        for event in self.ws.events():
+            if isinstance(event,ws.Request):
+                self.sock.sendall(self.ws.send(ws.AcceptConnection()))
+        self.h.close_connection = True
+        check = ping = time.monotonic()
+        while True:
+            now = time.monotonic()
+            if now-check>=3:
+                if not active(self.db,self.sid):
+                    self.send(type="expired")
+                    return
+                check=now
+            if now-ping>=25:
+                self.sock.sendall(self.ws.send(ws.Ping()))
+                ping=now
+            if not self.channel and now>self.deadline:
+                return
+            ready = self.channel and self.channel.recv_ready()
+            if ready:
+                buf = self.channel.recv(32768)
+                if not buf:
+                    return
+                self.sock.sendall(self.ws.send(ws.BytesMessage(data=buf)))
+            elif self.channel and (self.channel.closed or self.channel.eof_received):
+                return
+            if not self.sock.pending() and not select.select([self.sock],[],[],0 if ready else .035)[0]:
+                continue
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                return
+            self.ws.receive_data(chunk)
+            for event in self.ws.events():
+                if isinstance(event,ws.CloseConnection):
+                    return
+                if isinstance(event,ws.Ping):
+                    self.sock.sendall(self.ws.send(event.response()))
+                elif isinstance(event,ws.TextMessage):
+                    self.buffer += event.data
+                    if len(self.buffer)>196608:
+                        raise ValueError
+                    if event.message_finished:
+                        msg=json.loads(self.buffer)
+                        self.buffer=""
+                        if not isinstance(msg,dict):
+                            raise ValueError
+                        self.process(msg)
+                        del msg
+
+
+def connect(handler, db, sid):
+    if (handler.headers.get("Origin")!="https://"+handler.headers.get("Host","")
+            or handler.headers.get("Upgrade","").lower()!="websocket"
+            or handler.headers.get("Sec-WebSocket-Version")!="13"):
+        return handler.reply({},403)
+    if not slots.acquire(False):
+        return handler.reply({},429)
+    relay = Relay(handler,db,sid)
+    try:
+        try:
+            relay.run()
+        except paramiko.AuthenticationException:
+            relay.send(type="error",error="SSH 인증 실패 · 계정과 인증 정보를 확인하세요.")
+        except (OSError,EOFError,ValueError,KeyError,TypeError,paramiko.SSHException):
+            relay.send(type="error",error="SSH 연결 실패 · 주소, 키 형식과 서버 설정을 확인하세요.")
+    except (OSError,ProtocolError):
+        pass
+    finally:
+        try:
+            if relay.transport:
+                relay.transport.close()
+        finally:
+            slots.release()

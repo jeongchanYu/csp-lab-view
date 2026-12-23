@@ -154,6 +154,7 @@ async function testNoticeScope(){
   assert.match(nodes.get('bell').title,/2개/);
   // Opening and reopening the actual bell must not clear a pre-existing badge.
   context.showMenu=()=>{opened=true};
+  context.hideMenu=()=>{opened=false};
   context.headerApi=async()=>[];
   document.getElementById('noticeScope').options=[{value:'project:Other'}];
   await nodes.get('bell').onclick();

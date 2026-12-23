@@ -1,0 +1,38 @@
+<!doctype html><html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSH 터미널 · CSP Lab View</title>
+<link rel="stylesheet" href="/header.css"><link rel="stylesheet" href="/vendor/xterm.css"><link rel="stylesheet" href="/terminal.css">
+</head><body>
+<header data-admin></header><div id="miniMenu" popover="auto"></div>
+<main id="workspace">
+<aside id="side">
+ <div class="row"><h2>서버 목록</h2><button id="add" title="서버 추가" class="primary">＋ 추가</button><button id="closeSide" title="서버 목록 접기">×</button></div>
+ <input id="query" type="search" placeholder="서버 이름, IP, 계정 검색" aria-label="서버 검색">
+ <div id="profiles"></div>
+ <div id="vaultRow"><button id="lock">비밀번호 보관함</button><small id="vaultHint"></small></div>
+</aside>
+<div id="divider" title="서버 목록 너비 조절"></div>
+<section id="stage">
+ <nav><button id="collapse" title="서버 목록 접기 / 펴기">☰</button><div id="tabs"></div><button id="newTab" title="새 연결">＋</button></nav>
+ <div id="tools">
+  <button id="vertical" title="좌우 분할">◫ 좌우</button><button id="horizontal" title="위아래 분할">⊟ 상하</button><button id="single">단일</button>
+  <div class="grow"></div>
+  <button data-panel="commands">★ 명령어</button><button data-panel="gpu">GPU</button><button data-panel="files">SFTP</button>
+  <button id="settings">설정</button><button id="full" title="전체 화면"></button>
+ </div>
+ <div id="center">
+  <div id="empty">
+   <div class="mark">›_</div>
+   <h1>SSH 터미널</h1><p id="welcome">서버 설정을 확인하고 있습니다.</p>
+   <button id="begin" class="primary" hidden>＋ 접속 프로필 만들기</button>
+   <pre id="help" hidden></pre>
+  </div>
+  <div id="panes" hidden></div>
+  <section id="drawer" hidden><div class="row"><h2 id="drawerTitle"></h2><button id="dismiss" title="패널 닫기">×</button></div><div id="contents"></div></section>
+ </div>
+ <footer><span id="status">대기 중</span><span id="dimensions"></span></footer>
+</section>
+</main>
+<dialog id="dialog"></dialog><output id="toast" hidden role="status"></output>
+<script src="/header.js"></script><script src="/vendor/xterm.js"></script><script src="/vendor/addon-fit.js"></script><script src="/terminal.js"></script>
+</body></html>

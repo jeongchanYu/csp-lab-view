@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csp-lab-view"
-version = "0.14.0"
+version = "0.15.0"
 authors = [{name = "유정찬", email = "yjc133@naver.com"}]
 description = "Self-hosted training metrics and comparison dashboard"
 requires-python = ">=3.10"
+
+[project.optional-dependencies]
+terminal = ["paramiko>=4,<6", "wsproto>=1.2,<2"]
 
 [project.scripts]
 csp-lab-view = "csp_lab_view.server:main"
 
 [tool.setuptools.package-data]
-csp_lab_view = ["index.html", "admin.html", "header.js", "header.css", "manual.js", "library.js", "library.css"]
+csp_lab_view = ["index.html", "admin.html", "header.js", "header.css", "manual.js", "library.js", "library.css", "terminal.html", "terminal.css", "terminal.js", "vendor/*"]

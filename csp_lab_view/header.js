@@ -2,8 +2,9 @@ const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'
 const paths={code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',folder:'M3 6Q3 4 5 4H10L13 7H20Q22 7 22 9V18Q22 20 20 20H5Q3 20 3 18Z',plus:'M5 12H19M12 5V19',exit:'M10 4H4V20H10M9 12H22L17 7M22 12L17 17',search:'M18 10A7.5 7.5 0 1 1 3 10A7.5 7.5 0 1 1 18 10M16 16L22 22',sort:'M4 5H16M4 10H13M4 15H10M18 9V21L14 17M18 21L22 17',reset:'M4 10A8 8 0 1 1 5 17M4 4V10H10',expand:'M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15',download:'M4 16V21H20V16M12 3V16L7 11M12 16L17 11',close:'M5 5L19 19M5 19L19 5',one:'M3 4H21V20H3Z',two:'M3 4H10V20H3ZM14 4H21V20H14Z',three:'M3 4H7V20H3ZM10 4H14V20H10ZM17 4H21V20H17Z'};
 function icon(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
 const adminPage=!!document.querySelector('header[data-admin]');
-document.querySelector('header').innerHTML='<div class="brand"></div><a id="adminLink" class="headerLink" href="/admin" hidden><i data-i="settings"></i>관리</a><div class="sep"></div><a href="/" id="adminBack" class="headerLink" hidden><i data-i="folder"></i>프로젝트 목록</a><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button>';
+document.querySelector('header').innerHTML='<div class="brand"></div><a id="adminLink" class="headerLink" href="/admin" hidden><i data-i="settings"></i>관리</a><a id="terminalLink" href="/terminal" class="headerLink" title="SSH 터미널"><i data-i="terminal"></i>SSH</a><div class="sep"></div><a href="/" id="adminBack" class="headerLink" hidden><i data-i="folder"></i>프로젝트 목록</a><button id="back" hidden><i data-i="folder"></i><span>프로젝트 목록</span></button><button id="project" hidden></button><div class="grow"></div><div class="live" id="live">연결됨</div><div class="sep"></div><button hidden id="connect" class="main"><i data-i="code"></i><span>학습 서버 연결</span></button><button id="fontSize" title="글자 크기">가<span>↕</span></button><button id="bell" aria-label="알림"></button><button id="theme"></button><button id="logout"><i data-i="exit"></i>로그아웃</button>';
 $('adminBack').hidden=!adminPage;
+paths.terminal='M3 4H21V20H3ZM7 9L10 12L7 15M13 15H17';
 paths.settings='M19.53 9.98L21.85 10.26L21.85 13.74L19.53 14.02L18.75 15.90L20.19 17.74L17.74 20.19L15.90 18.75L14.02 19.53L13.74 21.85L10.26 21.85L9.98 19.53L8.10 18.75L6.26 20.19L3.81 17.74L5.25 15.90L4.47 14.02L2.15 13.74L2.15 10.26L4.47 9.98L5.25 8.10L3.81 6.26L6.26 3.81L8.10 5.25L9.98 4.47L10.26 2.15L13.74 2.15L14.02 4.47L15.90 5.25L17.74 3.81L20.19 6.26L18.75 8.10Z M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0';
 for(let el of document.querySelectorAll('.brand')){el.innerHTML='<a href="" class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect x="0.5" y="0.5" width="35" height="35" rx="8" stroke="#dedee4" fill="white"/><g fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8"><path d="M4 18H32" stroke="#da3045"/><path d="M11 6L25 30" stroke="#2876dd"/><path d="M11 30L25 6" stroke="#15a16b"/></g></svg><span>CSP Lab View</span></a>';el.firstChild.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();location.reload()}}}
 function syncLogoLinks(){
@@ -131,10 +132,10 @@ bell();
   if(n.security){
    const label={login_failures:'로그인 연속 실패',auto_block:'로그인 자동 차단',rate:'분당 요청 한도 초과'}[n.status];
    const url=n.status==='login_failures'?'/admin#audit':'/admin#security';
-   return '<a class="notice" data-notice="'+n.id+'" href="'+url+'" onclick="hideMenu()"><div><strong>'+dot+'보안 · '+label+'</strong><br><small>'+esc(n.ip)+' · '+n.count+'회 · '+time+'</small></div></a>'
+   return '<a class="notice" data-notice="'+n.id+'" href="'+url+'"><div><strong>'+dot+'보안 · '+label+'</strong><br><small>'+esc(n.ip)+' · '+n.count+'회 · '+time+'</small></div></a>'
   }
   const url=(adminPage?'/':'')+routeURL(n.project,JSON.stringify(n.run));
-  return '<a class="notice" data-notice="'+n.id+'" href="'+esc(url)+'" onclick="hideMenu()"><div>'+dot+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+time+'</small></div></a>'
+  return '<a class="notice" data-notice="'+n.id+'" href="'+esc(url)+'"><div>'+dot+esc(n.run[0])+' · '+({finished:'완료',failed:'실패',stopped:'중단'}[n.status])+'<br><small>'+esc([n.project,...n.run.slice(1)].join(' / '))+' · '+time+'</small></div></a>'
  }
 $('bell').onclick=async()=>{
  const [users,projects]=await Promise.all([headerApi('notice-users'),headerApi('projects')]),scope=localStorage.noticeScope||'';
@@ -144,7 +145,7 @@ $('bell').onclick=async()=>{
  $('readAll').onclick=()=>{markNoticesRead(notices);renderNoticeList()};
  $('noticeList').onclick=e=>{
   const link=e.target.closest('[data-notice]');
-  if(link)markNoticesRead(notices.filter(n=>n.id===Number(link.dataset.notice)))
+  if(link){markNoticesRead(notices.filter(n=>n.id===Number(link.dataset.notice)));hideMenu()}
  };
  const select=$('noticeScope');
  if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));
@@ -161,11 +162,15 @@ $('bell').onclick=async()=>{
 };
 function font(n){localStorage.font=n;document.documentElement.style.setProperty('--font',n/100);window.dispatchEvent(new Event('appearance'))}
 font(+localStorage.font||100);
-$('fontSize').onclick=()=>showMenu($('fontSize'),[85,90,100,110,120,135,150].map(n=>'<button onclick="font('+n+');hideMenu()">'+(localStorage.font==n?'✓ ':'')+'글자 '+n+'%</button>').join(''));
+$('fontSize').onclick=()=>{
+ const sizes=[85,90,100,110,120,135,150];
+ showMenu($('fontSize'),sizes.map(n=>'<button>'+(localStorage.font==n?'✓ ':'')+'글자 '+n+'%</button>').join(''));
+ [...menu.children].forEach((button,i)=>button.onclick=()=>{font(sizes[i]);hideMenu()})
+};
 
 async function headerApi(path,post=false){
  const res=await fetch('/api/'+path,post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{});
- if(res.status===401){location.replace(adminPage?'/#admin':'/');throw Error('로그인이 필요합니다.')}
+ if(res.status===401){location.replace(location.pathname.startsWith('/terminal')?'/#terminal':adminPage?'/#admin':'/');throw Error('로그인이 필요합니다.')}
  if(!res.ok)throw Error('요청 실패 ('+res.status+')');
  return res.json()
 }
