@@ -441,6 +441,7 @@ function switchWorkspace(ssh,p){
  if(ssh&&!$('sshFrame')){
   const frame=document.createElement('iframe');
   frame.id='sshFrame';frame.title='SSH 터미널';frame.allowFullscreen=true;
+  frame.allow="clipboard-read 'self'; clipboard-write 'self'";
   frame.onload=()=>{
    terminalAppearance();
    frame.contentWindow.addEventListener('keydown',exitTerminalMax,true);

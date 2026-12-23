@@ -296,14 +296,21 @@ function connect(p){
   try{await navigator.clipboard.writeText(text)}
   catch{notice('복사하려면 브라우저에서 클립보드 쓰기를 허용하세요.')}
  };
+ const canPaste=()=>s.ready&&current===s&&sessions.includes(s)&&app.classList.contains('sshView');
  const paste=async()=>{
-  if(!s.ready)return;
-  try{
-   const text=await navigator.clipboard.readText();
-   if(s.ready&&current===s&&sessions.includes(s)&&app.classList.contains('sshView')){
-    term.paste(text);term.focus()
-   }
-  }catch{notice('붙여넣으려면 브라우저에서 클립보드 읽기를 허용하세요.')}
+  if(!canPaste())return;
+  term.focus();
+  let text;
+  try{ text=await navigator.clipboard.readText() }
+  catch{
+   if(!canPaste())return;
+   const result=await ask('터미널에 붙여넣기',
+    '<p>브라우저가 클립보드 읽기를 허용하지 않았습니다. 아래에 Ctrl + V로 붙여넣으세요. 터미널에서는 Ctrl + Shift + V를 바로 사용할 수 있습니다.</p>'+
+    '<textarea name="text" rows="5" required autofocus autocomplete="off" spellcheck="false" aria-label="붙여넣을 내용"></textarea>','붙여넣기');
+   if(!result)return;
+   text=result.text
+  }
+  if(canPaste()){term.paste(text);term.focus()}
  };
  screen.addEventListener('mousedown',e=>{
   if(e.button!==0)return;
@@ -332,8 +339,10 @@ function connect(p){
  const socket=s.socket=new WebSocket('wss://'+location.host+'/api/terminal/ws');
  socket.binaryType='arraybuffer';
  term.attachCustomKeyEventHandler(e=>{
-  if(e.ctrlKey&&e.shiftKey&&['KeyC','KeyV'].includes(e.code)){
-   e.preventDefault();if(e.type==='keydown')(e.code==='KeyC'?copy:paste)();return false
+  // Let the browser deliver a trusted paste event to xterm, even without clipboard-read.
+  if(e.ctrlKey&&e.shiftKey&&e.code==='KeyV')return false;
+  if(e.ctrlKey&&e.shiftKey&&e.code==='KeyC'){
+   e.preventDefault();if(e.type==='keydown')copy();return false
   }
   return true
  });
