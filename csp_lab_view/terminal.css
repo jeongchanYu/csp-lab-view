@@ -24,7 +24,6 @@ button.primary{background:#852135;color:white;border-color:#852135;font-weight:6
 .profile.inUse{border-color:var(--a)}
 .online{color:#1ba77a}
 small,#status,#dimensions,p{color:var(--mut);line-height:1.65}
-#vaultRow{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:6px}
 #profiles,#contents,#tabs{overflow:auto}
 nav,#tools,footer{background:var(--paper);padding:7px 10px;border-bottom:1px solid var(--line);flex:none}
 #tabs{gap:4px}
@@ -61,7 +60,6 @@ form,form label{display:grid;gap:7px;min-width:0}
 form{gap:13px}form button.primary{padding:10px}form p{font-size:.9em;overflow-wrap:anywhere}
 form .check{display:flex;align-items:center}
 #toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%);color:white;background:#76243c;padding:12px 18px;border-radius:10px;z-index:8;max-width:90%}
-#workspace:fullscreen{background:var(--bg)}
 @media(max-width:850px){
  header{min-height:50px}header .logo span,header .sep,header .live{display:none}
  aside,#drawer{position:absolute;top:0;bottom:0;z-index:3;max-width:90vw;box-shadow:0 4px 28px #0003}

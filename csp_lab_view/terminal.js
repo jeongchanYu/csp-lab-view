@@ -1,6 +1,41 @@
 'use strict';
-const storeKey='cspTerminalV1', prefs=JSON.parse(localStorage.getItem(storeKey)||'{"servers":[],"commands":[],"pins":{},"size":14,"palette":"night"}');
-const save=()=>localStorage.setItem(storeKey,JSON.stringify(prefs));
+const storeKey='cspTerminalV2';
+const local=JSON.parse(localStorage.getItem(storeKey)||'{"pins":{},"secrets":{},"stars":{},"size":14,"palette":"night"}');
+const prefs={...local,servers:[],commands:[]};
+function save(){
+ const {servers,commands,...settings}=prefs;
+ localStorage.setItem(storeKey,JSON.stringify(settings))
+}
+const binding=p=>JSON.stringify([p.id,p.target,p.user,p.folder,p.conda,p.tmux]);
+function applyShared(data){
+ if(!data.enabled)return;
+ prefs.servers=data.servers;
+ prefs.commands=data.commands;
+ for(const p of prefs.servers){
+  p.star=!!prefs.stars[p.id];
+  p.secret=prefs.secrets[binding(p)]
+ }
+ serverList();if(panel==='commands')showPanel(panel)
+}
+let revision=0;
+async function publish(kind,id,value){
+ try{
+  const res=await fetch('/api/terminal',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({kind,id,action:value?'save':'delete',value})});
+  if(!res.ok)throw Error();
+  const data=await res.json();revision++;applyShared(data);return true
+ }catch{notice('공유 목록을 저장하지 못했습니다. 입력값과 서버 연결을 확인하세요.');return false}
+}
+async function refreshShared(){
+ if(document.hidden||!parent.document.getElementById('app')?.classList.contains('sshView'))return;
+ const before=revision;
+ try{
+  const data=await headerApi('terminal');
+  if(before!==revision||!data.enabled)return;
+  const old=prefs.servers.map(({secret,star,...p})=>p);
+  if(JSON.stringify(old)!==JSON.stringify(data.servers)||JSON.stringify(prefs.commands)!==JSON.stringify(data.commands))applyShared(data)
+ }catch{notice('공유 목록을 새로고침하지 못했습니다.')}
+}
 let enabled=false,hosts=[],current=null,second=null,split='',panel='',panels=0,timer,toastTimer,master=null;
 const sessions=[],mobile=matchMedia('(max-width:850px)');
 function notice(message){
@@ -21,7 +56,6 @@ function ask(title,body,ok='확인'){
  return new Promise(resolve=>{
   let result=null;
   form.querySelector('button').onclick=()=>d.close();
-  if(form.elements.resetVault)form.elements.resetVault.onchange=e=>form.elements.pass.disabled=e.target.checked;
   form.onsubmit=e=>{e.preventDefault();result=Object.fromEntries(new FormData(form));d.close()};
   d.onclose=()=>{d.replaceChildren();resolve(result)};
   d.showModal()
@@ -49,51 +83,44 @@ async function decrypt(box,id){
  const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(box.iv),additionalData:utf(id)},master,bytes(box.data));
  return new TextDecoder().decode(data)
 }
-function vaultStatus(){
- $('lock').textContent=master?'보관함 잠그기':prefs.vault?'보관함 잠금 해제':'비밀번호 보관함 설정';
- $('vaultHint').textContent='이 브라우저에 저장된 비밀번호 '+prefs.servers.filter(p=>p.secret).length+'개'
+async function browserKey(){
+ if(master)return master;
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ master=await new Promise((resolve,reject)=>{
+  const open=indexedDB.open('csp-ssh',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('keys','readwrite'),store=tx.objectStore('keys');
+   const read=store.get('local');
+   read.onsuccess=()=>{if(!read.result)store.put(key,'local')};
+   tx.oncomplete=()=>{db.close();resolve(read.result||key)};
+   tx.onabort=()=>{db.close();reject(tx.error)}
+  }
+ });
+ return master
 }
-async function unlockVault(){
- if(master)return true;
- const creating=!prefs.vault;
- const v=await ask(creating?'비밀번호 보관함 설정':'보관함 잠금 해제',
-  '<p>이 탭에서만 잠금이 풀립니다. 공용 로그인과 다른 개인 암호를 사용하세요. 잊어버리면 저장한 비밀번호를 복구할 수 없습니다.</p>'+
-  field('pass','보관함 암호','','type="password" required minlength="10" autocomplete="off" placeholder="10자 이상"')+
-  (creating?field('repeat','암호 확인','','type="password" required autocomplete="off"'):check('resetVault','보관함 초기화 (저장한 비밀번호 삭제)',false)));
- if(!v)return false;
- if(v.resetVault){if(confirm('이 브라우저에서 저장한 SSH 비밀번호를 모두 삭제할까요?')){
-  for(const p of prefs.servers)delete p.secret;delete prefs.vault;save();serverList()
- }return false}
- if(creating&&v.pass!==v.repeat){notice('보관함 암호가 일치하지 않습니다.');return false}
- const salt=creating?random(16):bytes(prefs.vault.salt);
- const raw=await crypto.subtle.importKey('raw',utf(v.pass),'PBKDF2',false,['deriveKey']);
- master=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
- try{
-  if(creating){prefs.vault={salt:b64(salt),check:await encrypt('CSP','vault')};save()}
-  else await decrypt(prefs.vault.check,'vault')
- }catch{master=null;notice('보관함 암호를 확인하세요.');return false}
- vaultStatus();return true
+function forget(p){
+ delete prefs.secrets[binding(p)];delete p.secret;save()
 }
-$('lock').onclick=()=>{if(master){master=null;vaultStatus()}else unlockVault()};
-const binding=p=>JSON.stringify([p.id,p.target,p.user]);
 async function credentials(p){
  if(p.secret){
-  if(!await unlockVault())return;
-  return {password:await decrypt(p.secret,binding(p)),key:''}
+  try{await browserKey();return {password:await decrypt(p.secret,binding(p)),key:''}}
+  catch{notice('저장된 비밀번호를 열 수 없습니다. 다시 입력하세요.')}
  }
  const auth=await ask('SSH 연결 · '+p.name,'<p>'+esc(p.user+'@'+p.target)+'<br>메인 서버가 SSH 인증을 중계합니다. 비밀번호와 개인키는 메인 서버에 저장하지 않습니다.</p>'+
   field('password','SSH 비밀번호 또는 개인키 암호','','type="password" autocomplete="off"')+
-  check('remember','이 브라우저에 비밀번호 암호화 저장',false)+
+  check('remember','이 브라우저에 비밀번호 저장 (같은 브라우저에서 재사용 가능)',false)+
   '<label>개인키 파일 (선택, 저장 안 함)<input type="file" name="key"></label>','연결');
  if(!auth)return;
  if(auth.key.size>65536)throw Error('개인키는 64 KiB까지 지원합니다.');
  const key=auth.key.size?await auth.key.text():'';
  if(!auth.password&&!key)throw Error('비밀번호나 개인키가 필요합니다.');
  if(auth.remember&&key)throw Error('개인키와 개인키 암호는 저장하지 않습니다.');
- if(auth.remember&&!await unlockVault())return;
+ if(auth.remember)await browserKey();
  return {key,password:auth.password,remember:!!auth.remember}
 }
-async function profile(p){
+async function profile(p,importing=false){
  if(!enabled)return notice('메인 서버에서 SSH를 활성화하세요.');
  const v=await ask(p?'접속 프로필 편집':'서버 추가',
   field('name','서버 이름',p?.name,'required maxlength="64" placeholder="server3"')+
@@ -105,7 +132,7 @@ async function profile(p){
   field('conda','Conda 환경',p?.conda,'placeholder="torch213"')+
   field('tmux','tmux 세션',p?.tmux,'placeholder="training"')+
   check('star','즐겨찾기',p?.star)+(p?.secret?check('forget','저장한 비밀번호 삭제',false):'')+
-  '<p>프로필은 이 브라우저에 저장됩니다. 비밀번호 저장은 연결 시 선택하세요. 기존 tmux 세션은 자체 작업 환경을 유지합니다.</p>','저장');
+  '<p>서버와 시작 설정은 모든 사용자에게 공유됩니다. 비밀번호와 즐겨찾기는 이 브라우저에만 저장됩니다. 기존 tmux 세션은 자체 작업 환경을 유지합니다.</p>','저장');
  if(!v)return;
  if(!hosts.length){
   const host=v.host.trim().toLowerCase();
@@ -114,29 +141,32 @@ async function profile(p){
   v.target=host+':'+Number(v.port);delete v.host;delete v.port
  }
  if(!v.name.trim()||!v.user.trim()||[v.conda,v.tmux].some(n=>n&&!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$/.test(n)))return notice('이름, 계정과 환경 이름을 확인하세요.');
- if(!p){p={id:crypto.randomUUID()};prefs.servers.push(p)}
- if(v.target!==p.target||v.user!==p.user||v.forget)delete p.secret;
- delete v.forget;Object.assign(p,v,{user:v.user.trim(),star:!!v.star});save();serverList()
+ const id=p?.id||crypto.randomUUID(),{star,forget:clear,...value}=v;
+ value.user=value.user.trim();
+ if(!await publish('servers',id,value))return;
+ if(p&&(clear||binding(p)!==binding({...value,id})))forget(p);
+ prefs.stars[id]=!!star;save();
+ const updated=prefs.servers.find(x=>x.id===id);
+ if(updated){updated.star=!!star;updated.secret=prefs.secrets[binding(updated)]}
+ serverList();if(importing)notice('서버를 공유했습니다.')
 }
 function actions(p,e){
- const items=[['새 탭으로 연결',()=>connect(p)],['프로필 편집',()=>profile(p)],['저장한 비밀번호 삭제',()=>{delete p.secret;save();serverList()}],
+ const items=[['새 탭으로 연결',()=>connect(p)],['프로필 편집',()=>profile(p)],['저장한 비밀번호 삭제',()=>{forget(p);serverList()}],
  ['호스트 키 지문 확인',()=>{const pin=prefs.pins[p.target];if(!pin)return notice('저장된 지문이 없습니다.');
  if(confirm(p.target+'\n'+pin+'\n서버 키가 바뀌었다면 관리자를 통해 확인하세요. 저장한 지문과 이 대상의 비밀번호를 삭제할까요?')){
-  delete prefs.pins[p.target];for(const x of prefs.servers)if(x.target===p.target)delete x.secret;save();serverList()
- }}],['프로필 삭제',()=>{if(confirm(p.name+' 프로필과 저장한 비밀번호를 삭제할까요?')){
- prefs.servers=prefs.servers.filter(x=>x!==p);save();serverList()
- }}]];
+  delete prefs.pins[p.target];for(const x of prefs.servers)if(x.target===p.target)forget(x);save();serverList()
+ }}],['프로필 삭제',async()=>{if(confirm(p.name+' 프로필을 모든 사용자의 목록에서 삭제할까요?')&&await publish('servers',p.id))forget(p)}]];
  showMenu(e,items.map(([name])=>'<button>'+name+'</button>').join(''));
  [...menu.children].forEach((b,i)=>b.onclick=()=>{hideMenu();items[i][1]()})
 }
 function serverList(){
- const area=$('profiles');area.replaceChildren();vaultStatus();
+ const area=$('profiles');area.replaceChildren();
  const q=$('query').value.toLowerCase();
  for(const p of [...prefs.servers].sort((a,b)=>Number(b.star)-Number(a.star)||a.name.localeCompare(b.name))){
   if(![p.name,p.target,p.user].join(' ').toLowerCase().includes(q))continue;
   const live=sessions.some(s=>s.id===p.id&&s.ready);
   const row=make('div','profile'+(live?' inUse':''));
-  const star=button(p.star?'★':'☆',()=>{p.star=!p.star;save();serverList()},'즐겨찾기');
+  const star=button(p.star?'★':'☆',()=>{p.star=!p.star;prefs.stars[p.id]=p.star;save();serverList()},'즐겨찾기');
   const name=button('',()=>connect(p),p.name+' 연결');name.className='profileName';
   name.innerHTML='<b>'+(live?'<span class="online">● </span>':'')+esc(p.name)+'</b><small>'+esc(p.user+'@'+p.target)+'</small>';
   const more=button('⋮',()=>actions(p,more),'프로필 메뉴');
@@ -210,6 +240,8 @@ function render(){
   const name=button((s.ready?'● ':'○ ')+s.name,()=>chooseTab(s),'더블클릭으로 이름 변경');
   name.ondblclick=()=>{const n=prompt('탭 이름',s.name);if(n?.trim()){s.name=n.trim();render()}};
   tab.append(name,button('×',()=>remove(s),'연결 닫기'));tab.draggable=true;
+  tab.onmousedown=e=>{if(e.button===1)e.preventDefault()};
+  tab.onauxclick=e=>{if(e.button===1){e.preventDefault();remove(s)}};
   tab.ondragstart=e=>e.dataTransfer.setData('application/x-csp-tab',String(sessions.indexOf(s)));
   tab.ondragover=e=>e.preventDefault();
   tab.ondrop=e=>{e.preventDefault();const k=e.dataTransfer.getData('application/x-csp-tab');if(!k)return;
@@ -233,7 +265,7 @@ $('newTab').onclick=()=>{
 };
 function connect(p){
  if(!enabled||!p||(hosts.length&&!hosts.includes(p.target)))return notice('허용된 서버 목록에서 프로필 주소를 확인하세요.');
- const original=p;p={...p};
+ p={...p};
  if(!crypto.subtle)return notice('인증서를 신뢰 등록하고 HTTPS로 접속하세요.');
  if(mobile.matches)$('workspace').classList.add('fold');
  const pane=make('div','pane'),screen=make('div','screen'),title=make('div','paneTitle');
@@ -284,7 +316,8 @@ function connect(p){
     if(auth.remember)secret=await encrypt(auth.password,binding(p));
     send(s,'login',{user:p.user,password:auth.password,key:auth.key,pin:msg.pin,folder:p.folder,conda:p.conda,tmux:p.tmux,cols:term.cols,rows:term.rows})
    }else if(msg.type==='ready'){
-    if(secret&&master&&prefs.servers.includes(original)&&binding(original)===binding(p)){original.secret=secret;secret=null;save()}
+    const original=prefs.servers.find(x=>binding(x)===binding(p));
+    if(secret&&master&&original){prefs.secrets[binding(p)]=original.secret=secret;secret=null;save()}
     s.ready=true;s.state='연결됨';render();fit(s);
     if(s===current)term.focus()
    }else if(msg.type==='reply'){
@@ -313,18 +346,21 @@ $('settings').onclick=async()=>{
   s.term.options.fontSize=prefs.size;s.term.options.theme=palettes[prefs.palette];s.screen.style.background=palettes[prefs.palette].background;fit(s)
  }
 };
-$('full').innerHTML=icon('expand');
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('workspace').requestFullscreen();
-document.addEventListener('fullscreenchange',()=>{
- $('full').title=document.fullscreenElement?'원래 크기로':'전체 화면';
- paths.restore='M9 3V9H3M15 3V9H21M9 21V15H3M15 21V15H21';
- $('full').innerHTML=icon(document.fullscreenElement?'restore':'expand')
-});
+const app=parent.document.getElementById('app');
+paths.restore='M9 3V9H3M15 3V9H21M9 21V15H3M15 21V15H21';
+function fullState(){
+ const on=app?.classList.contains('sshMax');
+ $('full').title=on?'원래 크기로':'전체 화면';
+ $('full').innerHTML=icon(on?'restore':'expand')
+}
+$('full').onclick=()=>{app?.classList.toggle('sshMax');fullState()};
+if(app)new MutationObserver(fullState).observe(app,{attributes:true,attributeFilter:['class']});
+fullState();
 function commands(area){
  async function edit(c){
   const v=await ask('명령어 즐겨찾기',field('name','이름',c?.name,'required maxlength="80"')+
-   '<label>명령어<textarea name="text" rows="4" required>'+esc(c?.text||'')+'</textarea></label><p>명령어는 평문으로 브라우저에 저장됩니다. 비밀번호나 토큰을 넣지 마세요.</p>','저장');
-  if(v){if(c)Object.assign(c,v);else prefs.commands.push(v);save();showPanel('commands')}
+   '<label>명령어<textarea name="text" rows="4" required maxlength="16384">'+esc(c?.text||'')+'</textarea></label><p>명령어는 모든 사용자에게 공유됩니다. 비밀번호나 토큰을 넣지 마세요.</p>','저장');
+  if(v)await publish('commands',c?.id||crypto.randomUUID(),v)
  }
  area.append(button('＋ 명령어 추가',()=>edit()));
  for(const c of prefs.commands){
@@ -333,7 +369,11 @@ function commands(area){
    if(!current?.ready)return notice('SSH에 연결하세요.');
    if(/[\r\n\x00-\x1f]/.test(c.text)&&!confirm('여러 줄이나 제어 문자가 있으면 바로 실행될 수 있습니다. 입력할까요?'))return;
    current.term.paste(c.text);current.term.focus()
-  }),button('수정',()=>edit(c)),button('삭제',()=>{if(confirm('명령어를 삭제할까요?')){prefs.commands=prefs.commands.filter(x=>x!==c);save();showPanel('commands')}}));
+  }),button('실행',()=>{
+   if(!current?.ready)return notice('SSH에 연결하세요.');
+   current.term.paste(c.text.replace(/[\r\n]+$/,''));
+   send(current,'input',{data:'\r'});current.term.focus()
+  }),button('수정',()=>edit(c)),button('삭제',()=>{if(confirm('모든 사용자의 목록에서 명령어를 삭제할까요?'))publish('commands',c.id)}));
   area.append(item)
  }
 }
@@ -431,24 +471,33 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('beforeunload',e=>{if(sessions.some(s=>s.ready)){e.preventDefault();e.returnValue=true}});
 $('adminLink').hidden=false;
-$('full').hidden=!document.fullscreenEnabled;
 $('workspace').classList.toggle('fold',mobile.matches);
 window.addEventListener('storage',e=>{
- if(e.key!==storeKey)return;
- if(master&&(!e.newValue||JSON.parse(e.newValue).vault?.salt!==prefs.vault?.salt))master=null;
- if(e.newValue){
-  const updated=JSON.parse(e.newValue);
-  delete prefs.vault;Object.assign(prefs,updated);serverList()
- }
+ if(e.key!==storeKey||!e.newValue)return;
+ Object.assign(prefs,JSON.parse(e.newValue));
+ applyShared({...prefs,enabled:true})
 });
+function offerImport(){
+ const old=JSON.parse(localStorage.getItem('cspTerminalV1')||'{}');
+ const entries=[...(old.servers||[]),...(old.commands||[])];
+ $('importLocal').hidden=!entries.length;
+ $('importLocal').onclick=async()=>{
+  const v=await ask('이전 브라우저 항목 공유','<p>확인한 항목만 공유하세요. 기존 비밀번호는 다시 입력해야 합니다.</p><label>항목<select name="index">'+entries.map((x,i)=>'<option value="'+i+'">'+(x.target?'서버 · ':'명령어 · ')+esc(x.name)+'</option>').join('')+'</select></label>','내용 확인');
+  if(!v)return;
+  const item=entries[v.index];
+  if(item.target)return profile({...item,id:undefined,secret:undefined},true);
+  const value=await ask('명령어 공유',field('name','이름',item.name,'required maxlength="80"')+'<label>모든 사용자에게 공개할 명령어<textarea name="text" required maxlength="16384">'+esc(item.text)+'</textarea></label>','공유');
+  if(value)await publish('commands',crypto.randomUUID(),value)
+ }
+}
 async function init(){
  const config=await headerApi('terminal');
  hosts=config.hosts;enabled=config.enabled;
- $('add').disabled=$('newTab').disabled=$('lock').disabled=!enabled;
+ $('add').disabled=$('newTab').disabled=!enabled;
  $('begin').hidden=!enabled;
  if(enabled){
   $('welcome').textContent='왼쪽에서 서버를 선택하세요. 새 탭을 열어 여러 세션을 함께 사용할 수 있습니다.';
-  serverList();
+  applyShared(config);offerImport();setInterval(refreshShared,5000);
   const last=prefs.servers.find(p=>p.id===sessionStorage.lastTerminal);
   if(last&&(!hosts.length||hosts.includes(last.target)))$('empty').append(button(last.name+' 재접속',()=>connect(last)))
  }else{

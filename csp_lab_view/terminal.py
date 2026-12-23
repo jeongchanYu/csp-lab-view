@@ -47,13 +47,52 @@ def startup(data):
         raise ValueError
     commands = []
     if folder:
-        path = '"$HOME"/' + shlex.quote(folder[2:]) if folder.startswith("~/") else shlex.quote(folder)
+        if folder in ("~", "~/"):
+            path = '"$HOME"'
+        elif folder.startswith("~/"):
+            path = '"$HOME"/' + shlex.quote(folder[2:])
+        else:
+            path = shlex.quote(folder)
         commands.append("cd -- " + path)
     if env:
         commands.append("conda activate " + shlex.quote(env))
     if tmux:
         commands.append("tmux new-session -A -s " + shlex.quote(tmux))
     return " && ".join(commands)
+
+
+def items(db):
+    result = {"servers": [], "commands": []}
+    for kind, uid, value in db.execute("SELECT kind,id,value FROM terminal_items ORDER BY rowid"):
+        result[kind].append(dict(json.loads(value), id=uid))
+    return result
+
+
+def update_item(db, data, hosts):
+    kind, uid = data["kind"], data["id"]
+    if kind not in ("servers", "commands") or not re.fullmatch(r"[0-9a-f-]{36}", uid):
+        raise ValueError
+    if data["action"] == "delete":
+        db.execute("DELETE FROM terminal_items WHERE kind=? AND id=?", (kind,uid))
+        return
+    value = data["value"]
+    fields = {"name": 80, "text": 16384} if kind == "commands" else {
+        "name": 64, "target": 259, "user": 80, "folder": 1024, "conda": 100, "tmux": 100}
+    if data["action"] != "save" or not isinstance(value,dict) or value.keys() != fields.keys():
+        raise ValueError
+    for key, limit in fields.items():
+        v = value[key]
+        if not isinstance(v,str) or len(v)>limit or (key!="text" and not v.isprintable()):
+            raise ValueError
+        if key in ("name","user","text") and not v.strip():
+            raise ValueError
+    if kind == "servers":
+        target = value["target"]
+        if endpoint(target)!=target or (hosts and target not in hosts):
+            raise ValueError
+        startup(value)
+    db.execute("INSERT OR REPLACE INTO terminal_items(kind,id,value) VALUES(?,?,?)",
+               (kind,uid,json.dumps(value,ensure_ascii=False)))
 
 
 def key_from_text(text, password):

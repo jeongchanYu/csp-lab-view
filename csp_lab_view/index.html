@@ -183,6 +183,8 @@ body:has(.boardMax){overflow:hidden}
 #app.sshView>header{flex:none}
 #sshFrame{display:none;border:0;width:100%;flex:1;min-height:0}
 #app.sshView>#sshFrame{display:block}
+#app.sshView.sshMax>header{display:none}
+.board:has(>.card.full)::before{content:"";position:fixed;inset:0;z-index:99;pointer-events:auto}
 </style><link rel="stylesheet" href="/header.css"><link rel="stylesheet" href="/library.css">
 <section id="login" hidden><svg class="art" viewBox="0 0 1400 500" preserveAspectRatio="none"><g fill="none" stroke="#97243d" opacity=".22" id="waves"></g></svg><form id="auth"><div class="brand"></div><h1>워크스페이스 로그인</h1><p>서버 비밀번호를 입력하세요.</p><input type="password" id="pw" placeholder="서버 비밀번호" aria-label="서버 비밀번호" autocomplete="current-password" required><label><input type="checkbox" id="remember">이 브라우저에서 로그인 유지</label><button class="main">로그인</button><div id="err"></div><div class="credit">제작 · 유정찬 · yjc133@naver.com</div></form></section>
 <div id="app" hidden><header></header>
@@ -423,6 +425,8 @@ window.addEventListener('appearance',terminalAppearance);
 function switchWorkspace(ssh,p){
  $('app').classList.toggle('sshView',ssh);
  const link=$('terminalLink');
+ link.hidden=!ssh&&!p;
+ if(!ssh)$('app').classList.remove('sshMax');
  link.href=ssh?routeURL(p):routeURL(p).replace('#/projects','#terminal');
  link.innerHTML=ssh?icon('chart')+'학습 차트':icon('terminal')+'SSH';
  link.title=ssh?'학습 차트로 돌아가기':'SSH 터미널';
@@ -481,7 +485,7 @@ async function readPrefs(v,redraw=true){
 }
 let sampleVisible=new Set(),hoveredRun=null;
 function clearPage(){metricCatalog=null;sampleVisible.clear();hoveredRun=null;if($('chartPanel').classList.contains('boardMax'))$('boardFull').click();version++;cursor=0;colorIndex=0;runs.clear();filters.clear();sortKey='created';direction=-1;prefs.clear();mainBoard.destroy();closeDetail();pageIndex=0;$('query').value='';$('modal').close()}
-function page(home){boardMinimized(!home&&localStorage.getItem('minBoard:'+project)==='1');$('adminLink').hidden=!home;$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
+function page(home){$('terminalLink').hidden=home&&!$('app').classList.contains('sshView');boardMinimized(!home&&localStorage.getItem('minBoard:'+project)==='1');$('adminLink').hidden=!home;$('home').hidden=!home;for(let id of ['back','shell','connect'])$(id).hidden=home;window.scrollTo(0,0)}
 $('back').onclick=()=>navigate();
 async function refreshEditedList(){
  const v=version,p=project;
@@ -1510,6 +1514,11 @@ function card(k,board,spec){
  a.onpointercancel=e=>{if(e.pointerType==='touch')return;if(c.moving)return finishReference(c,false);start=null;a.style.cursor="";draw(c)};a.onpointerleave=e=>{if(e.pointerType!=='touch'&&!start&&!c.moving)draw(c)};return c
 }
 paths.restore='M4 9H9V4M15 4V9H20M20 15H15V20M9 20V15H4';
+document.addEventListener('click',e=>{
+ if(!e.target.matches('.board'))return;
+ const full=e.target.querySelector(':scope > .card.full button[aria-pressed="true"]');
+ if(full){e.preventDefault();e.stopPropagation();full.click()}
+},true);
 function toggleFull(el,cls,button,label){
  let on=el.classList.toggle(cls);button.innerHTML=icon(on?'restore':'expand');button.title=on?'원래 크기로':label;button.setAttribute('aria-pressed',on)
 }

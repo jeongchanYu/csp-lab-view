@@ -153,6 +153,37 @@ class TerminalTest(unittest.TestCase):
         ws.send(json.dumps(dict(op="open",target=self.target)))
         self.assertEqual(json.loads(ws.recv())["type"],"host")
 
+    def test_shared_items(self):
+        import ssl
+        import urllib.request
+        from urllib.error import HTTPError
+        ctx=ssl.create_default_context(cafile=str(self.root/"certificates"/"ca.crt"))
+        def request(payload=None):
+            req=urllib.request.Request("https://"+self.host+"/api/terminal",
+                data=json.dumps(payload).encode() if payload else None,
+                headers={"Content-Type":"application/json","Cookie":"__Host-csp_sid=fixture"})
+            with urllib.request.urlopen(req,context=ctx) as response:
+                return json.load(response)
+        uid="af114386-9763-477a-b980-3a4036ef2b2e"
+        for kind,value in [("servers",dict(name="Lab",user="test",target=self.target,folder="~",conda="",tmux="")),
+                           ("commands",dict(name="Test",text="echo hi"))]:
+            req=dict(kind=kind,id=uid,action="save",value=value)
+            with self.assertRaises(HTTPError) as err:
+                request(dict(req,value=dict(value,secret="forbidden")))
+            self.assertEqual(err.exception.code,400)
+            request(req)
+            self.assertEqual(request()[kind],[dict(value,id=uid)])
+            self.assertEqual(request(dict(kind=kind,id=uid,action="delete"))[kind],[])
+
+    def test_home_directory_startup(self):
+        for folder in ("~", "~/"):
+            self.assertEqual(
+                terminal.startup(dict(folder=folder, conda="torch213", tmux="0")),
+                'cd -- "$HOME" && conda activate torch213 && tmux new-session -A -s 0',
+            )
+        self.assertEqual(terminal.startup(dict(folder="~/my project")),
+                         """cd -- "$HOME"/'my project'""")
+
     def test_pin_and_profile(self):
         ws=self.client()
         ws.send(json.dumps(dict(op="open",target=self.target)))

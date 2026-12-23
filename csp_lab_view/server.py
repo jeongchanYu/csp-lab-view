@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.15.1-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.15.2-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -35,6 +35,7 @@ def setup():
     with closing(sqlite3.connect(DB)) as db, db:
         db.executescript("""
         PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS terminal_items(kind TEXT,id TEXT,value TEXT,PRIMARY KEY(kind,id));
         CREATE TABLE IF NOT EXISTS settings(salt BLOB, verifier BLOB);
         CREATE TABLE IF NOT EXISTS param_edits(project TEXT,run TEXT,params TEXT,PRIMARY KEY(project,run));
         CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, expires INTEGER);
@@ -532,15 +533,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.renew = sid
         admin.device(db,self.headers["Authorization"][7:] if writer else sid,
                      "python" if writer else "web",ip,agent)
-        if not post and path in ("/api/terminal","/api/terminal/ws"):
+        if path=="/api/terminal" or (not post and path=="/api/terminal/ws"):
             hosts = getattr(self.server, "ssh_hosts", ())
             enabled = isinstance(self.connection,ssl.SSLSocket) and getattr(self.server,"terminal_enabled",bool(hosts))
-            if path=="/api/terminal":
-                return self.reply({"hosts": hosts, "enabled": enabled})
             if not enabled:
+                if not post and path=="/api/terminal":
+                    return self.reply({"hosts": [], "enabled": False})
                 return self.reply({},403)
-            from .terminal import connect
-            return connect(self, db, sid)
+            from . import terminal
+            if path=="/api/terminal":
+                if post:
+                    terminal.update_item(db,d,hosts)
+                    db.commit()
+                return self.reply({"hosts": hosts, "enabled": True, **terminal.items(db)})
+            return terminal.connect(self, db, sid)
         if post and path=="/api/library":
             if d["action"] in ("export","zip"):
                 db.execute("BEGIN")
@@ -566,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.1",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.2",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
