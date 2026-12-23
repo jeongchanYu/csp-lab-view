@@ -2,7 +2,7 @@
 [hidden]{display:none!important}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;--paper:white;--text:#24212a;--mut:#746c76;--line:#e4e1e6;--bg:#f6f5f8;--soft:#f7e9ee;--a:#852135;--side:266px;font:calc(14px * var(--font,1)) "Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text)}
 body.dark{--paper:#222127;--text:#f4edf1;--mut:#bcaeb9;--line:#403d46;--bg:#18161d;--soft:#492432;--a:#f99bb2}
-main,nav,#tools,#center,#panes,footer,.row,#tabs,.tab,.profile,.paneTitle{display:flex;min-width:0;min-height:0}
+main,nav,#tools,#center,#panes,footer,.row,#tabs,.tab,.profile{display:flex;min-width:0;min-height:0}
 main,#stage,#center,#panes,#profiles,#tabs,.grow,h2,.pane,.screen,#contents{flex:1;min-width:0;min-height:0}
 aside,#stage,#drawer,.pane{display:flex;flex-direction:column;min-width:0;min-height:0}
 aside{width:var(--side);background:var(--paper);padding:17px 13px;gap:14px}
@@ -15,9 +15,9 @@ button{cursor:pointer;white-space:nowrap;padding:6px 9px}
 button:disabled{opacity:.4;cursor:default}
 button:hover:not(:disabled),button.selected,#terminalLink{background:var(--soft);color:var(--a)}
 button.primary{background:#852135;color:white;border-color:#852135;font-weight:600}
-.row,nav,#tools,.tab,.paneTitle,footer{align-items:center;gap:6px}
+.row,nav,#tools,.tab,footer{align-items:center;gap:6px}
 .profile{align-items:center;gap:2px;border-radius:9px;margin-bottom:6px;border:1px solid var(--line);padding:5px}
-.profile button,.tab button,.paneTitle button,#collapse,#newTab{border:none;background:transparent;padding:5px}
+.profile button,.tab button,#collapse,#newTab{border:none;background:transparent;padding:5px}
 .profile>button:first-child{color:var(--mut);font-size:18px}
 .profile .profileName{padding:5px;color:inherit;text-decoration:none;white-space:nowrap;text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis}
 .profileName b,.profileName small{display:block;text-overflow:ellipsis;overflow:hidden}
@@ -40,10 +40,6 @@ nav,#tools,footer{background:var(--paper);padding:7px 10px;border-bottom:1px sol
 #panes.stacked{flex-direction:column}
 .stacked .splitter{width:auto;height:5px;cursor:row-resize}
 .pane{overflow:hidden;outline:1px solid transparent;outline-offset:-1px}
-.paneTitle{color:#e3dfeb;background:#292c37;padding:4px 9px;font-size:.89em;flex:none}
-.paneTitle span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.paneTitle button:hover{color:white!important;background:#464855!important}
-.pane.active .paneTitle{box-shadow:inset 0 2px #d15f7f;background:#323443}
 .screen{padding:8px 4px 4px 9px;overflow:hidden}
 .screen .xterm{height:100%}
 #drawer{width:clamp(280px,32%,460px);background:var(--paper);padding:14px;gap:15px;border-left:1px solid var(--line)}
@@ -65,7 +61,6 @@ form .check{display:flex;align-items:center}
  aside,#drawer{position:absolute;top:0;bottom:0;z-index:3;max-width:90vw;box-shadow:0 4px 28px #0003}
  main{position:relative}#drawer{right:0}#divider{display:none}
  #tools{gap:3px;padding:4px}#tools button{padding:6px;font-size:12px}
- .paneTitle{flex-wrap:wrap;gap:2px}.paneTitle button{font-size:11px}
 }
 #closeSide{display:none}@media(max-width:850px){#closeSide{display:block}}
 

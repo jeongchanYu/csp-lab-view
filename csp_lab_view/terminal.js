@@ -221,7 +221,7 @@ function chooseTab(s){
  current=s;render();s.term.focus()
 }
 function remove(s){
- s.socket.close();s.observer.disconnect();s.term.dispose();s.pane.remove();
+ s.endDrag?.();s.socket.close();s.observer.disconnect();s.term.dispose();s.pane.remove();
  sessions.splice(sessions.indexOf(s),1);
  if(current===s)current=second||sessions.at(-1);
  if(second===s||second===current)second=null;
@@ -242,11 +242,10 @@ function layout(){
   const i=show.indexOf(s);
   s.pane.hidden=i<0;s.pane.classList.toggle('active',s===current);
   s.pane.style.order=String(i*2);s.pane.style.flex=String(i?100-ratio:ratio);
-  s.pane.querySelector('span').textContent=s.name+' · '+s.state;
   s.reconnect.hidden=s.ready||s.state==='연결 중'
  }
  splitter.style.order='1';
- $('status').textContent=current?current.target+' · '+current.state:'대기 중';
+ $('status').textContent=current?current.target+(current.ready?'':' · '+current.state):'대기 중';
  dimensions()
 }
 function dimensions(){$('dimensions').textContent=current?current.term.cols+' × '+current.term.rows:''}
@@ -257,7 +256,7 @@ function render(){
   const tab=make('div','tab'+(s===current?' active':''));
   const name=button((s.ready?'● ':'○ ')+s.name,()=>chooseTab(s),'더블클릭으로 이름 변경');
   name.ondblclick=()=>{const n=prompt('탭 이름',s.name);if(n?.trim()){s.name=n.trim();render()}};
-  tab.append(name,button('×',()=>remove(s),'연결 닫기'));tab.draggable=true;
+  tab.append(name,s.reconnect,button('×',()=>remove(s),'연결 닫기'));tab.draggable=true;
   tab.onmousedown=e=>{if(e.button===1)e.preventDefault()};
   tab.onauxclick=e=>{if(e.button===1){e.preventDefault();remove(s)}};
   tab.ondragstart=e=>e.dataTransfer.setData('application/x-csp-tab',String(sessions.indexOf(s)));
@@ -286,15 +285,46 @@ function connect(p){
  p={...p};
  if(!crypto.subtle)return notice('인증서를 신뢰 등록하고 HTTPS로 접속하세요.');
  if(mobile.matches)$('workspace').classList.add('fold');
- const pane=make('div','pane'),screen=make('div','screen'),title=make('div','paneTitle');
+ const pane=make('div','pane'),screen=make('div','screen');
  const term=new Terminal({fontSize:prefs.size,fontFamily:'Consolas, "Liberation Mono", monospace',cursorBlink:true,scrollback:5000,theme:palettes[prefs.palette]});
  const fitAddon=new FitAddon.FitAddon();term.loadAddon(fitAddon);
  const s={id:p.id,name:p.name,target:p.target,state:'연결 중',pane,screen,term,fit:fitAddon,seq:0,requests:new Map()};
  s.reconnect=button('재접속',()=>{remove(s);connect(prefs.servers.find(x=>x.id===s.id))});
- const copy=async()=>{if(!term.hasSelection())return notice('복사할 내용을 먼저 선택하세요.');await navigator.clipboard.writeText(term.getSelection())};
- const paste=async()=>{try{term.paste(await navigator.clipboard.readText());term.focus()}catch{notice('클립보드 접근을 허용하세요.')}};
- title.append(make('span','grow'),s.reconnect,button('복사',copy),button('붙여넣기',paste),button('×',()=>remove(s),'연결 닫기'));
- pane.append(title,screen);$('panes').append(pane);screen.style.background=term.options.theme.background;
+ const copy=async()=>{
+  const text=term.getSelection();
+  if(!text)return notice('복사할 내용을 먼저 선택하세요.');
+  try{await navigator.clipboard.writeText(text)}
+  catch{notice('복사하려면 브라우저에서 클립보드 쓰기를 허용하세요.')}
+ };
+ const paste=async()=>{
+  if(!s.ready)return;
+  try{
+   const text=await navigator.clipboard.readText();
+   if(s.ready&&current===s&&sessions.includes(s)&&app.classList.contains('sshView')){
+    term.paste(text);term.focus()
+   }
+  }catch{notice('붙여넣으려면 브라우저에서 클립보드 읽기를 허용하세요.')}
+ };
+ screen.addEventListener('mousedown',e=>{
+  if(e.button!==0)return;
+  const finish=up=>{
+   if(up.button!==0)return;
+   cleanup();
+   if((up.clientX!==e.clientX||up.clientY!==e.clientY)&&term.hasSelection())copy()
+  };
+  function cleanup(){
+   window.removeEventListener('mouseup',finish,true);
+   window.removeEventListener('blur',cleanup);
+   s.endDrag=null
+  }
+  s.endDrag?.();s.endDrag=cleanup;
+  window.addEventListener('mouseup',finish,true);
+  window.addEventListener('blur',cleanup)
+ },true);
+ screen.addEventListener('contextmenu',e=>{
+  e.preventDefault();e.stopPropagation();paste()
+ },true);
+ pane.append(screen);$('panes').append(pane);screen.style.background=term.options.theme.background;
  screen.onpointerdown=()=>{if(current!==s)chooseTab(s)};
  sessions.push(s);if(split)second=current;current=s;
  term.open(screen);
