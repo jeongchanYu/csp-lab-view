@@ -63,7 +63,7 @@ def startup(data):
 
 def items(db):
     result = {"servers": [], "commands": []}
-    for kind, uid, value in db.execute("SELECT kind,id,value FROM terminal_items ORDER BY rowid"):
+    for kind, uid, value in db.execute("SELECT kind,id,value FROM terminal_items ORDER BY position IS NULL,position,rowid"):
         result[kind].append(dict(json.loads(value), id=uid))
     return result
 
@@ -72,6 +72,18 @@ def update_item(db, data, hosts):
     kind, uid = data["kind"], data["id"]
     if kind not in ("servers", "commands") or not re.fullmatch(r"[0-9a-f-]{36}", uid):
         raise ValueError
+    if data["action"] == "move":
+        target, after = data["value"]["target"], data["value"]["after"]
+        if target == uid or not isinstance(after,bool):
+            raise ValueError
+        db.execute("BEGIN IMMEDIATE")
+        ids = [r[0] for r in db.execute("""SELECT id FROM terminal_items WHERE kind=?
+                                         ORDER BY position IS NULL,position,rowid""", (kind,))]
+        ids.remove(uid)
+        ids.insert(ids.index(target)+int(after),uid)
+        db.executemany("UPDATE terminal_items SET position=? WHERE kind=? AND id=?",
+                       ((i,kind,key) for i,key in enumerate(ids)))
+        return
     if data["action"] == "delete":
         db.execute("DELETE FROM terminal_items WHERE kind=? AND id=?", (kind,uid))
         return
@@ -91,7 +103,8 @@ def update_item(db, data, hosts):
         if endpoint(target)!=target or (hosts and target not in hosts):
             raise ValueError
         startup(value)
-    db.execute("INSERT OR REPLACE INTO terminal_items(kind,id,value) VALUES(?,?,?)",
+    db.execute("""INSERT INTO terminal_items(kind,id,value) VALUES(?,?,?)
+                  ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value""",
                (kind,uid,json.dumps(value,ensure_ascii=False)))
 
 

@@ -18,7 +18,7 @@ button.primary{background:#852135;color:white;border-color:#852135;font-weight:6
 .row,nav,#tools,.tab,footer{align-items:center;gap:6px}
 .profile{align-items:center;gap:2px;border-radius:9px;margin-bottom:6px;border:1px solid var(--line);padding:5px}
 .profile button,.tab button,#collapse,#newTab{border:none;background:transparent;padding:5px}
-.profile>button:first-child{color:var(--mut);font-size:18px}
+.profile>button:nth-child(2){color:var(--mut);font-size:18px}
 .profile .profileName{padding:5px;color:inherit;text-decoration:none;white-space:nowrap;text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis}
 .profileName b,.profileName small{display:block;text-overflow:ellipsis;overflow:hidden}
 .profile.inUse{border-color:var(--a)}
@@ -74,3 +74,9 @@ form .check{display:flex;align-items:center}
 #closeSide{display:none}@media(max-width:850px){#closeSide{display:block}}
 
 body>header{display:none}
+
+button.orderGrip,.profile button.orderGrip{touch-action:none;cursor:grab;user-select:none;color:var(--mut);background:transparent;border:0;font-size:18px;padding:3px 5px}
+.orderGrip:active{cursor:grabbing}
+.sorting{opacity:.55}
+.insertBefore{box-shadow:0 -3px var(--a)}
+.insertAfter{box-shadow:0 3px var(--a)}

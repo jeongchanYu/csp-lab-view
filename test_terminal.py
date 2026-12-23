@@ -173,6 +173,14 @@ class TerminalTest(unittest.TestCase):
             self.assertEqual(err.exception.code,400)
             request(req)
             self.assertEqual(request()[kind],[dict(value,id=uid)])
+            other=uid[:-1]+"a"
+            request(dict(req,id=other))
+            request(dict(kind=kind,id=uid,action="move",value=dict(target=other,after=True)))
+            request(dict(req,id=other,value=dict(value,name="edited")))
+            self.assertEqual([x["id"] for x in request()[kind]],[other,uid])
+            request(dict(kind=kind,id=uid,action="move",value=dict(target=other,after=False)))
+            self.assertEqual([x["id"] for x in request()[kind]],[uid,other])
+            request(dict(kind=kind,id=other,action="delete"))
             self.assertEqual(request(dict(kind=kind,id=uid,action="delete"))[kind],[])
 
     def test_home_directory_startup(self):

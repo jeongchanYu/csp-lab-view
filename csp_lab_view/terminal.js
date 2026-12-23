@@ -18,10 +18,10 @@ function applyShared(data){
  serverList();if(panel==='commands')showPanel(panel)
 }
 let revision=0;
-async function publish(kind,id,value){
+async function publish(kind,id,value,action=value?'save':'delete'){
  try{
   const res=await fetch('/api/terminal',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({kind,id,action:value?'save':'delete',value})});
+   body:JSON.stringify({kind,id,action,value})});
   if(!res.ok)throw Error();
   const data=await res.json();revision++;applyShared(data);return true
  }catch{notice('공유 목록을 저장하지 못했습니다. 입력값과 서버 연결을 확인하세요.');return false}
@@ -31,7 +31,7 @@ async function refreshShared(){
  const before=revision;
  try{
   const data=await headerApi('terminal');
-  if(before!==revision||!data.enabled)return;
+  if(before!==revision||!data.enabled||document.querySelector('.sorting'))return;
   const old=prefs.servers.map(({secret,star,...p})=>p);
   if(JSON.stringify(old)!==JSON.stringify(data.servers)||JSON.stringify(prefs.commands)!==JSON.stringify(data.commands))applyShared(data)
  }catch{notice('공유 목록을 새로고침하지 못했습니다.')}
@@ -171,10 +171,54 @@ function serverURL(id){
 parent.addEventListener('hashchange',()=>{
  if(parent.location.hash.startsWith('#terminal'))serverList()
 });
+function orderGrip(row,kind,item){
+ const grip=button('⠿',()=>{},'드래그 또는 위아래 방향키로 공유 순서 변경');
+ row.dataset.orderId=item.id;
+ row.dataset.group=item.star?'star':'normal';
+ grip.className='orderGrip';
+ const move=(target,after)=>publish(kind,item.id,{target:target.dataset.orderId,after},'move');
+ const peers=()=>[...row.parentElement.querySelectorAll('[data-group="'+row.dataset.group+'"]')];
+ grip.onkeydown=e=>{
+  if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+  e.preventDefault();
+  const list=peers(),down=e.key==='ArrowDown',target=list[list.indexOf(row)+(down?1:-1)];
+  if(target)move(target,down)
+ };
+ grip.onpointerdown=e=>{
+  if(!e.isPrimary||e.button)return;
+  e.preventDefault();grip.setPointerCapture(e.pointerId);
+  const scroll=kind==='servers'?$('profiles'):$('contents');
+  let target,after,y=e.clientY,frame;
+  const clear=()=>target?.classList.remove('insertBefore','insertAfter');
+  function draw(){
+   const rect=scroll.getBoundingClientRect();
+   if(y<rect.top+25)scroll.scrollTop-=8;
+   else if(y>rect.bottom-25)scroll.scrollTop+=8;
+   const list=peers(),i=list.indexOf(row);
+   let j=list.findIndex(el=>{const r=el.getBoundingClientRect();return y<r.top+r.height/2});
+   if(j<0)j=list.length;
+   clear();after=j>i;
+   target=j===i||j===i+1?null:list[after?j-1:j];
+   target?.classList.add(after?'insertAfter':'insertBefore');
+   frame=requestAnimationFrame(draw)
+  }
+  row.classList.add('sorting');
+  grip.onpointermove=event=>{y=event.clientY;if(!frame)draw()};
+  grip.onpointerup=event=>{
+   if(frame){cancelAnimationFrame(frame);y=event.clientY;draw()}
+   if(target)move(target,after)
+  };
+  grip.onlostpointercapture=()=>{
+   cancelAnimationFrame(frame);clear();row.classList.remove('sorting');
+   grip.onpointermove=grip.onpointerup=null
+  }
+ };
+ return grip
+}
 function serverList(){
  const area=$('profiles');area.replaceChildren();
  const q=$('query').value.toLowerCase();
- for(const p of [...prefs.servers].sort((a,b)=>Number(b.star)-Number(a.star)||a.name.localeCompare(b.name))){
+ for(const p of [...prefs.servers].sort((a,b)=>Number(b.star)-Number(a.star))){
   if(![p.name,p.target,p.user].join(' ').toLowerCase().includes(q))continue;
   const live=sessions.some(s=>s.id===p.id&&s.ready);
   const row=make('div','profile'+(live?' inUse':''));
@@ -188,7 +232,7 @@ function serverList(){
   };
   name.innerHTML='<b>'+(live?'<span class="online">● </span>':'')+esc(p.name)+'</b><small>'+esc(p.user+'@'+p.target)+'</small>';
   const more=button('⋮',()=>actions(p,more),'프로필 메뉴');
-  row.oncontextmenu=e=>{e.preventDefault();actions(p,more)};row.append(star,name,more);area.append(row)
+  row.oncontextmenu=e=>{e.preventDefault();actions(p,more)};row.append(orderGrip(row,'servers',p),star,name,more);area.append(row)
  }
  if(!area.children.length)area.append(make('p','',q?'검색 결과가 없습니다.':'서버를 추가하고 이름을 눌러 연결하세요.'))
 }
@@ -219,6 +263,22 @@ function chooseTab(s){
  if(s===current)return s.term.focus();
  if(split)second=current;
  current=s;render();s.term.focus()
+}
+function cycleTerminalTab(e){
+ if(!e.ctrlKey||e.altKey||e.metaKey||e.isComposing||sessions.length<2||!app?.classList.contains('sshView'))return;
+ const step=e.key==='Tab'?(e.shiftKey?-1:1):
+  e.shiftKey&&e.key==='ArrowRight'?1:e.shiftKey&&e.key==='ArrowLeft'?-1:0;
+ if(!step||document.querySelector('dialog[open],:popover-open')||parent.document.querySelector('dialog[open],:popover-open'))return;
+ if(e.target.closest?.('input,textarea,select,[contenteditable]')&&!e.target.closest('.xterm'))return;
+ const index=sessions.indexOf(current);
+ if(index<0)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ chooseTab(sessions[(index+step+sessions.length)%sessions.length])
+}
+window.addEventListener('keydown',cycleTerminalTab,true);
+if(parent!==window){
+ parent.addEventListener('keydown',cycleTerminalTab,true);
+ window.addEventListener('pagehide',()=>parent.removeEventListener('keydown',cycleTerminalTab,true))
 }
 function remove(s){
  s.endDrag?.();s.socket.close();s.observer.disconnect();s.term.dispose();s.pane.remove();
@@ -254,7 +314,7 @@ function render(){
  $('tabs').replaceChildren();$('empty').hidden=!!current;$('panes').hidden=!current;
  for(const s of sessions){
   const tab=make('div','tab'+(s===current?' active':''));
-  const name=button((s.ready?'● ':'○ ')+s.name,()=>chooseTab(s),'더블클릭으로 이름 변경');
+  const name=button((s.ready?'● ':'○ ')+s.name,()=>chooseTab(s),'더블클릭으로 이름 변경 · Ctrl + Shift + ← / → 탭 전환');
   name.ondblclick=()=>{const n=prompt('탭 이름',s.name);if(n?.trim()){s.name=n.trim();render()}};
   tab.append(name,s.reconnect,button('×',()=>remove(s),'연결 닫기'));tab.draggable=true;
   tab.onmousedown=e=>{if(e.button===1)e.preventDefault()};
@@ -422,7 +482,7 @@ function commands(area){
  area.append(button('＋ 명령어 추가',()=>edit()));
  for(const c of prefs.commands){
   const item=make('div','item');
-  item.append(make('b','',c.name),make('pre','',c.text),button('입력',()=>{
+  item.append(orderGrip(item,'commands',c),make('b','',c.name),make('pre','',c.text),button('입력',()=>{
    if(!current?.ready)return notice('SSH에 연결하세요.');
    if(/[\r\n\x00-\x1f]/.test(c.text)&&!confirm('여러 줄이나 제어 문자가 있으면 바로 실행될 수 있습니다. 입력할까요?'))return;
    current.term.paste(c.text);current.term.focus()

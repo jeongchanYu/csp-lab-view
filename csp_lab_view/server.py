@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.15.8-py3-none-any.whl"
+WHEEL = "csp_lab_view-0.15.9-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -64,6 +64,8 @@ def setup():
         history.setup(db)
         library.setup(db)
         admin.setup(db)
+        if "position" not in [r[1] for r in db.execute("PRAGMA table_info(terminal_items)")]:
+            db.execute("ALTER TABLE terminal_items ADD COLUMN position INTEGER")
         if "revision" not in [r[1] for r in db.execute("PRAGMA table_info(profile)")]:
             db.execute("ALTER TABLE profile ADD COLUMN revision INTEGER DEFAULT 0")
         db.execute("DELETE FROM training_sessions WHERE expires<=?",(time.time(),))
@@ -572,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.8",
+                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.9",
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
                 return self.reply(result)
             if action=="storage":
