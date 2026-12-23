@@ -42,7 +42,11 @@ nav,#tools,footer{background:var(--paper);padding:7px 10px;border-bottom:1px sol
 .pane{overflow:hidden;outline:1px solid transparent;outline-offset:-1px}
 .screen{padding:8px 4px 4px 9px;overflow:hidden}
 .screen .xterm{height:100%}
-#drawer{width:clamp(280px,32%,460px);background:var(--paper);padding:14px;gap:15px;border-left:1px solid var(--line)}
+#drawer{position:relative;flex:none;width:var(--drawer-width,clamp(280px,32%,460px));max-width:max(60%,100% - 260px);background:var(--paper);padding:14px;gap:15px;border-left:1px solid var(--line)}
+#drawerGrip{position:absolute;inset:0 auto 0 -6px;width:14px;padding:0;cursor:col-resize;touch-action:none;border:0;background:transparent;z-index:1}
+#drawerGrip::after{content:"";display:block;margin:auto;width:4px;height:50px;border-radius:4px;background:var(--mut)}
+#drawerGrip:is(:hover,:active,:focus-visible)::after{background:var(--a)}
+#drawerTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #contents{overflow-wrap:anywhere}
 #contents .item{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 #contents pre{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -59,7 +63,7 @@ form .check{display:flex;align-items:center}
 @media(max-width:850px){
  header{min-height:50px}header .logo span,header .sep,header .live{display:none}
  aside,#drawer{position:absolute;top:0;bottom:0;z-index:3;max-width:90vw;box-shadow:0 4px 28px #0003}
- main{position:relative}#drawer{right:0}#divider{display:none}
+ main{position:relative}#drawer{right:0}#drawerGrip{left:-10px;width:22px}#divider{display:none}
  #tools{gap:3px;padding:4px}#tools button{padding:6px;font-size:12px}
 }
 #closeSide{display:none}@media(max-width:850px){#closeSide{display:block}}
