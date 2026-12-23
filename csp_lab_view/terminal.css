@@ -19,7 +19,7 @@ button.primary{background:#852135;color:white;border-color:#852135;font-weight:6
 .profile{align-items:center;gap:2px;border-radius:9px;margin-bottom:6px;border:1px solid var(--line);padding:5px}
 .profile button,.tab button,.paneTitle button,#collapse,#newTab{border:none;background:transparent;padding:5px}
 .profile>button:first-child{color:var(--mut);font-size:18px}
-.profile .profileName{text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis}
+.profile .profileName{padding:5px;color:inherit;text-decoration:none;white-space:nowrap;text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis}
 .profileName b,.profileName small{display:block;text-overflow:ellipsis;overflow:hidden}
 .profile.inUse{border-color:var(--a)}
 .online{color:#1ba77a}

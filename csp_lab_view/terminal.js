@@ -120,7 +120,7 @@ async function credentials(p){
  if(auth.remember)await browserKey();
  return {key,password:auth.password,remember:!!auth.remember}
 }
-async function profile(p,importing=false){
+async function profile(p){
  if(!enabled)return notice('메인 서버에서 SSH를 활성화하세요.');
  const v=await ask(p?'접속 프로필 편집':'서버 추가',
   field('name','서버 이름',p?.name,'required maxlength="64" placeholder="server3"')+
@@ -148,7 +148,7 @@ async function profile(p,importing=false){
  prefs.stars[id]=!!star;save();
  const updated=prefs.servers.find(x=>x.id===id);
  if(updated){updated.star=!!star;updated.secret=prefs.secrets[binding(updated)]}
- serverList();if(importing)notice('서버를 공유했습니다.')
+ serverList()
 }
 function actions(p,e){
  const items=[['새 탭으로 연결',()=>connect(p)],['프로필 편집',()=>profile(p)],['저장한 비밀번호 삭제',()=>{forget(p);serverList()}],
@@ -159,6 +159,18 @@ function actions(p,e){
  showMenu(e,items.map(([name])=>'<button>'+name+'</button>').join(''));
  [...menu.children].forEach((b,i)=>b.onclick=()=>{hideMenu();items[i][1]()})
 }
+function terminalParams(){
+ return new URLSearchParams(parent.location.hash.split('?')[1]||'')
+}
+function serverURL(id){
+ const params=new URLSearchParams(),project=terminalParams().get('project');
+ if(project)params.set('project',project);
+ params.set('ssh',id);
+ return '/#terminal?'+params
+}
+parent.addEventListener('hashchange',()=>{
+ if(parent.location.hash.startsWith('#terminal'))serverList()
+});
 function serverList(){
  const area=$('profiles');area.replaceChildren();
  const q=$('query').value.toLowerCase();
@@ -167,7 +179,13 @@ function serverList(){
   const live=sessions.some(s=>s.id===p.id&&s.ready);
   const row=make('div','profile'+(live?' inUse':''));
   const star=button(p.star?'★':'☆',()=>{p.star=!p.star;prefs.stars[p.id]=p.star;save();serverList()},'즐겨찾기');
-  const name=button('',()=>connect(p),p.name+' 연결');name.className='profileName';
+  const name=make('a','profileName');
+  name.href=serverURL(p.id);name.target='_blank';name.rel='noopener';
+  name.title=p.name+' 연결 · 휠 클릭으로 새 브라우저 탭에서 열기';
+  name.onclick=e=>{
+   if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+   e.preventDefault();connect(p)
+  };
   name.innerHTML='<b>'+(live?'<span class="online">● </span>':'')+esc(p.name)+'</b><small>'+esc(p.user+'@'+p.target)+'</small>';
   const more=button('⋮',()=>actions(p,more),'프로필 메뉴');
   row.oncontextmenu=e=>{e.preventDefault();actions(p,more)};row.append(star,name,more);area.append(row)
@@ -477,19 +495,6 @@ window.addEventListener('storage',e=>{
  Object.assign(prefs,JSON.parse(e.newValue));
  applyShared({...prefs,enabled:true})
 });
-function offerImport(){
- const old=JSON.parse(localStorage.getItem('cspTerminalV1')||'{}');
- const entries=[...(old.servers||[]),...(old.commands||[])];
- $('importLocal').hidden=!entries.length;
- $('importLocal').onclick=async()=>{
-  const v=await ask('이전 브라우저 항목 공유','<p>확인한 항목만 공유하세요. 기존 비밀번호는 다시 입력해야 합니다.</p><label>항목<select name="index">'+entries.map((x,i)=>'<option value="'+i+'">'+(x.target?'서버 · ':'명령어 · ')+esc(x.name)+'</option>').join('')+'</select></label>','내용 확인');
-  if(!v)return;
-  const item=entries[v.index];
-  if(item.target)return profile({...item,id:undefined,secret:undefined},true);
-  const value=await ask('명령어 공유',field('name','이름',item.name,'required maxlength="80"')+'<label>모든 사용자에게 공개할 명령어<textarea name="text" required maxlength="16384">'+esc(item.text)+'</textarea></label>','공유');
-  if(value)await publish('commands',crypto.randomUUID(),value)
- }
-}
 async function init(){
  const config=await headerApi('terminal');
  hosts=config.hosts;enabled=config.enabled;
@@ -497,7 +502,13 @@ async function init(){
  $('begin').hidden=!enabled;
  if(enabled){
   $('welcome').textContent='왼쪽에서 서버를 선택하세요. 새 탭을 열어 여러 세션을 함께 사용할 수 있습니다.';
-  applyShared(config);offerImport();setInterval(refreshShared,5000);
+  applyShared(config);setInterval(refreshShared,5000);
+  const requested=terminalParams().get('ssh');
+  if(requested){
+   const selected=prefs.servers.find(p=>p.id===requested);
+   if(selected)connect(selected);
+   else notice('해당 SSH 서버를 찾을 수 없습니다.')
+  }
   const last=prefs.servers.find(p=>p.id===sessionStorage.lastTerminal);
   if(last&&(!hosts.length||hosts.includes(last.target)))$('empty').append(button(last.name+' 재접속',()=>connect(last)))
  }else{

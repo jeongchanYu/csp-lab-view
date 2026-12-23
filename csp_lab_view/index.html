@@ -422,6 +422,14 @@ function terminalAppearance(){
  if(w?.theme&&w.font){w.theme(document.body.classList.contains('dark'));w.font(+localStorage.font||100)}
 }
 window.addEventListener('appearance',terminalAppearance);
+function exitTerminalMax(e){
+ if(e.key!=='Escape'||!$('app').classList.contains('sshMax'))return;
+ const doc=e.target.ownerDocument||document;
+ if(doc.querySelector('dialog[open],:popover-open'))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ $('app').classList.remove('sshMax')
+}
+window.addEventListener('keydown',exitTerminalMax,true);
 function switchWorkspace(ssh,p){
  $('app').classList.toggle('sshView',ssh);
  const link=$('terminalLink');
@@ -433,7 +441,12 @@ function switchWorkspace(ssh,p){
  if(ssh&&!$('sshFrame')){
   const frame=document.createElement('iframe');
   frame.id='sshFrame';frame.title='SSH 터미널';frame.allowFullscreen=true;
-  frame.onload=terminalAppearance;frame.src='/terminal/frame';$('app').append(frame)
+  frame.onload=()=>{
+   terminalAppearance();
+   frame.contentWindow.addEventListener('keydown',exitTerminalMax,true);
+   frame.contentWindow.addEventListener('pointerdown',hideMenu,true)
+  };
+  frame.src='/terminal/frame';$('app').append(frame)
  }
 }
 async function restore(){
