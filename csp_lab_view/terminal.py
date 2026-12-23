@@ -18,6 +18,7 @@ from wsproto import events as ws
 from wsproto.utilities import ProtocolError
 
 slots = threading.BoundedSemaphore(32)
+OUTPUT_LIMIT = 1024 * 1024  # Retain the newest 1 MiB per hidden terminal.
 
 
 def endpoint(value):
@@ -194,11 +195,41 @@ class Relay:
         self.sock = h.connection
         self.ws = WSConnection(ConnectionType.SERVER)
         self.buffer = ""
+        self.paused = False
+        self.pending = bytearray()
+        self.omitted = 0
         self.transport = self.channel = self.files = None
         self.deadline = time.monotonic()+120
 
     def send(self, **fields):
         self.sock.sendall(self.ws.send(ws.TextMessage(data=json.dumps(fields,ensure_ascii=False))))
+
+    def output(self, chunk):
+        if not self.paused:
+            self.sock.sendall(self.ws.send(ws.BytesMessage(data=chunk)))
+            return
+        self.pending.extend(chunk)
+        overflow = len(self.pending) - OUTPUT_LIMIT
+        if overflow > 0:
+            del self.pending[:overflow]
+            self.omitted += overflow
+
+    def visibility(self, visible):
+        if not isinstance(visible, bool):
+            raise ValueError
+        self.paused = not visible
+        if not visible or not self.pending:
+            return
+        if not active(self.db,self.sid):
+            self.send(type="expired")
+            raise EOFError
+        if self.omitted:
+            self.send(type="truncated", count=self.omitted)
+        # Flush before the next SSH read so live data cannot overtake the backlog.
+        for offset in range(0,len(self.pending),32768):
+            self.output(bytes(self.pending[offset:offset+32768]))
+        self.pending.clear()
+        self.omitted = 0
 
     def process(self, data):
         op = data["op"]
@@ -235,7 +266,10 @@ class Relay:
             if command:
                 ch.sendall((command+"\n").encode())
             self.files = Files(t)
+            self.visibility(data.get("visible",True))
             self.send(type="ready")
+        elif op=="visibility":
+            self.visibility(data["visible"])
         elif op=="input":
             self.channel.sendall(data["data"].encode())
         elif op=="resize":
@@ -274,9 +308,11 @@ class Relay:
                 buf = self.channel.recv(32768)
                 if not buf:
                     return
-                self.sock.sendall(self.ws.send(ws.BytesMessage(data=buf)))
+                self.output(buf)
             elif self.channel and (self.channel.closed or self.channel.eof_received):
-                return
+                # Keep final output available until the browser resumes or disconnects.
+                if not self.pending:
+                    return
             if not self.sock.pending() and not select.select([self.sock],[],[],0 if ready else .035)[0]:
                 continue
             chunk = self.sock.recv(65536)

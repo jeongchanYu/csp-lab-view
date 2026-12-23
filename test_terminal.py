@@ -212,6 +212,37 @@ class TerminalTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             terminal.startup({"conda":"bad\nname"})
 
+    def test_hidden_output(self):
+        ws=self.client()
+        def send(op,**data):
+            ws.send(json.dumps(dict(op=op,**data)))
+        send("open",target=self.target)
+        pin=json.loads(ws.recv())["pin"]
+        send("login",user="fixture",password="test-only",pin=pin,cols=80,rows=24,visible=False)
+        self.assertEqual(json.loads(ws.recv())["type"],"ready")
+        def hidden(data):
+            send("input",data=data)
+            ws.settimeout(.35)
+            with self.assertRaises(websocket.WebSocketTimeoutException):
+                ws.recv()
+            ws.settimeout(6)
+        hidden("가나다")
+        send("visibility",visible=True)
+        send("input",data="live")
+        out=b""
+        while len(out)<13:
+            out+=ws.recv()
+        self.assertEqual(out,"가나다live".encode())
+        with patch.object(terminal,"OUTPUT_LIMIT",5):
+            send("visibility",visible=False)
+            hidden("123456789")
+            send("visibility",visible=True)
+            self.assertEqual(json.loads(ws.recv()),dict(type="truncated",count=4))
+            self.assertEqual(ws.recv(),b"56789")
+            send("visibility",visible=True)
+            send("input",data="next")
+            self.assertEqual(ws.recv(),b"next")
+
     def test_roundtrip(self):
         ws=self.client()
         def rpc(op,**kwargs):

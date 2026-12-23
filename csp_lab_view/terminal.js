@@ -301,6 +301,7 @@ function layout(){
  for(const s of sessions){
   const i=show.indexOf(s);
   s.pane.hidden=i<0;s.pane.classList.toggle('active',s===current);
+  syncOutput(s);
   s.pane.style.order=String(i*2);s.pane.style.flex=String(i?100-ratio:ratio);
   s.reconnect.hidden=s.ready||s.state==='연결 중'
  }
@@ -431,12 +432,16 @@ function connect(p){
     const auth=await credentials(p);
     if(!auth||socket.readyState!==1||prefs.pins[p.target]!==msg.pin)return socket.close();
     if(auth.remember)secret=await encrypt(auth.password,binding(p));
-    send(s,'login',{user:p.user,password:auth.password,key:auth.key,pin:msg.pin,folder:p.folder,conda:p.conda,tmux:p.tmux,cols:term.cols,rows:term.rows})
+    s.visible=workspaceVisible()&&!s.pane.hidden;
+    send(s,'login',{visible:s.visible,user:p.user,password:auth.password,key:auth.key,pin:msg.pin,folder:p.folder,conda:p.conda,tmux:p.tmux,cols:term.cols,rows:term.rows})
    }else if(msg.type==='ready'){
     const original=prefs.servers.find(x=>binding(x)===binding(p));
     if(secret&&master&&original){prefs.secrets[binding(p)]=original.secret=secret;secret=null;save()}
     s.ready=true;s.state='연결됨';render();fit(s);
     if(s===current)term.focus()
+   }else if(msg.type==='truncated'){
+    term.write('\x18\x1b[0m\r\n');
+    term.writeln('[보관 한도 초과 · 이전 출력 '+msg.count.toLocaleString()+'바이트 생략]');
    }else if(msg.type==='reply'){
     const request=s.requests.get(msg.id);s.requests.delete(msg.id);
     if(request){if(msg.error)request.reject(Error(msg.error));else request.resolve(msg)}
@@ -471,7 +476,28 @@ function fullState(){
  $('full').innerHTML=icon(on?'restore':'expand')
 }
 $('full').onclick=()=>{app?.classList.toggle('sshMax');fullState()};
-if(app)new MutationObserver(fullState).observe(app,{attributes:true,attributeFilter:['class']});
+function workspaceVisible(){
+ return !document.hidden&&!!app?.classList.contains('sshView')
+}
+function syncOutput(s){
+ const visible=workspaceVisible()&&!s.pane.hidden;
+ if(!s.ready||visible===s.visible)return;
+ s.visible=visible;
+ send(s,'visibility',{visible})
+}
+let wasVisible=workspaceVisible();
+function syncWorkspace(){
+ const visible=workspaceVisible();
+ if(visible===wasVisible)return;
+ wasVisible=visible;
+ for(const s of sessions)syncOutput(s);
+ if(panel==='gpu'){
+  if(visible)showPanel('gpu');
+  else{clearTimeout(timer);panels++}
+ }
+}
+document.addEventListener('visibilitychange',syncWorkspace);
+if(app)new MutationObserver(()=>{fullState();syncWorkspace()}).observe(app,{attributes:true,attributeFilter:['class']});
 fullState();
 function commands(area){
  async function edit(c){
@@ -495,6 +521,7 @@ function commands(area){
  }
 }
 async function monitor(area,token){
+ if(!workspaceVisible()||token!==panels)return;
  if(!sessions.some(s=>s.ready))return area.textContent='연결된 서버가 없습니다.';
  const unique=new Map(sessions.filter(s=>s.ready).map(s=>[s.target,s]));
  area.replaceChildren(make('small','','연결된 서버 · 10초마다 갱신'));
