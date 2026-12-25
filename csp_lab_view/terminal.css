@@ -86,3 +86,9 @@ button.orderGrip,.profile button.orderGrip{touch-action:none;cursor:grab;user-se
 #fileEditor[open]{width:min(1100px,96vw);height:90dvh;display:flex;flex-direction:column;gap:12px;padding:14px}
 #editPath{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
 #remoteText{flex:1;width:100%;resize:none;min-height:0;white-space:pre;tab-size:4;font:14px/1.55 Consolas,monospace;background:var(--bg)}
+
+.sftpPath{margin:8px 0 12px}
+.sftpPath form{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.sftpPath nav{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.sftpPath nav button{max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:4px 7px}
+.sftpPath nav [aria-current]{background:var(--soft);color:var(--a);font-weight:600}

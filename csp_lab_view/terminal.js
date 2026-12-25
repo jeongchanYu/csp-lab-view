@@ -604,15 +604,46 @@ async function editRemote(s,path){
  };
  update();d.showModal();input.focus()
 }
+function pathBar(path,reload){
+ const bar=make('div','sftpPath'),form=make('form'),field=make('input'),go=make('button','primary','이동');
+ field.value=path;field.placeholder='/home 또는 ~/project';
+ field.setAttribute('aria-label','SFTP 경로');field.autocomplete='off';field.spellcheck=false;
+ field.setAttribute('autocapitalize','off');
+ field.onkeydown=e=>{if(e.key==='Escape'){field.value=path;field.select()}};
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const p=field.value;
+  if(!p)return;
+  if(p==='~'||p.startsWith('~/'))reload('.'+p.slice(1));
+  else if(p==='home'||p.startsWith('home/'))reload('/'+p);
+  else reload(p.startsWith('/')?p:path.replace(/\/$/,'')+'/'+p)
+ };
+ form.append(field,go);
+ const nav=make('nav');nav.setAttribute('aria-label','폴더별 이동');
+ const crumb=(label,target)=>nav.append(button(label,()=>reload(target),target));
+ crumb('/','/');
+ let target='';
+ for(const part of path.split('/').filter(Boolean)){
+  target+='/'+part;
+  crumb(part,target)
+ }
+ nav.lastChild.setAttribute('aria-current','location');
+ bar.append(form,nav);
+ return bar
+}
 async function files(area,s,path){
  const file=(action,extra={})=>rpc(s,'file',{action,...extra});
- area.textContent='디렉터리 조회 중…';
+ if(area.hasAttribute('aria-busy'))return;
+ const reload=p=>{if(area.isConnected)files(area,s,p)};
+ if(!area.firstChild)area.append(pathBar(s.path||'',reload));
+ area.setAttribute('aria-busy','true');
+ const status=make('small','','디렉터리 조회 중…');
+ area.firstChild.after(status);
  try{
   const dir=await file('list',{path});
   if(!area.isConnected)return;
   s.path=dir.path;
   const join=n=>dir.path.replace(/\/$/,'')+'/'+n;
-  const reload=p=>{if(area.isConnected)files(area,s,p)};
   const controls=make('div','row'),progress=make('small'),picker=make('input');
   picker.type='file';picker.hidden=true;
   const transfer=async (name,blob)=>{
@@ -652,7 +683,8 @@ async function files(area,s,path){
    if(!name||name.includes('/')||['.','..'].includes(name))return;
    try{await file('mkdir',{path:join(name)});reload(dir.path)}catch(err){notice(err.message)}
   }),picker);
-  area.replaceChildren(make('p','',dir.path),controls,progress);
+  area.replaceChildren(pathBar(dir.path,reload),controls,progress);
+  $('contents').scrollTop=0;
   for(const [name,folder,size] of dir.items.sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))){
    const link=button((folder?'▸  ':'↓  ')+name,()=>folder?reload(join(name)):transfer(name),folder?name:name+' · '+size+' bytes');
    link.className='file';
@@ -660,7 +692,11 @@ async function files(area,s,path){
    if(!folder&&size<=1048576)row.append(button('편집',()=>editRemote(s,join(name)),name+' 편집'));
    area.append(row)
   }
- }catch(err){area.textContent=err.message}
+ }catch(err){
+  notice(err.message);
+  const input=area.querySelector('.sftpPath input');
+  if(input&&area.isConnected){input.focus();input.select()}
+ }finally{status.remove();area.removeAttribute('aria-busy')}
 }
 const drawer=$('drawer'),grip=$('drawerGrip');
 const widthKey=()=> 'cspTerminalWidth:'+panel+(mobile.matches?':mobile':'');
