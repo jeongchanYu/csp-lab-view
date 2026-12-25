@@ -163,7 +163,7 @@ function updatePanel(){
  const install='<button class="primary" data-act="installUpdate" '+(u.busy||!u.available?'disabled':'')+'>업데이트 및 재시작</button>';
  return panel('서버 업데이트','<p>현재 v'+esc(data.version)+' · GitHub '+latest+' · 마지막 업데이트 '+when(u.installed*1000)+'</p>'+
   (u.notes?'<p>최근 변경 · <a target="_blank" rel="noopener" href="https://github.com/jeongchanYu/csp-lab-view/commit/'+esc(u.sha)+'">'+esc(u.notes)+'</a></p>':'')+
-  '<div class="tools">'+check+install+'</div><p role="status">'+esc(u.message||'업데이트 전에 새 버전을 확인하세요.')+'</p>'+
+  '<div class="tools">'+check+install+'</div><p role="status">'+esc(u.message||'새 버전을 확인합니다.')+'</p>'+
   '<small>메인 서버만 업데이트합니다. DB 자동 백업 후 재시작하며 SSH 연결은 종료됩니다.</small>')
 }
 async function watchUpdate(){
@@ -213,7 +213,7 @@ function render(){
 }
 async function load(){
 
- let serial=++seq,k=location.hash.slice(1);tab=Object.hasOwn(tabs,k)?k:'overview';
+ let serial=++seq,k=location.hash.slice(1),enteringServer=k==='server'&&tab!=='server';tab=Object.hasOwn(tabs,k)?k:'overview';
  $('title').textContent=tabs[tab];$('msg').textContent='';
  for(let a of $('nav').children)a.classList.toggle('active',a.hash==='#'+tab);
  let period=+$('period').value,day=new Date();day.setHours(0,0,0,0);
@@ -229,7 +229,9 @@ async function load(){
  if(!(to>from)){ $('view').textContent='조회 기간을 확인하세요.';return }
  let d=await api('snapshot',{start:from,end:to,view:tab}),s=tab==='trash'?await api('trash'):['overview','storage'].includes(tab)?await api('storage'):[];
  if(serial!==seq)return;
- data=d;store=s;$('app').hidden=false;render();if(tab==='server'&&data.update?.busy)watchUpdate()
+ data=d;store=s;$('app').hidden=false;render();
+ if(tab==='server'&&data.update?.busy)watchUpdate();
+ else if(enteringServer&&data.update)await updateServer('checkUpdate')
 }
 window.onhashchange=load;
 $('reload').onclick=$('period').onchange=$('from').onchange=$('to').onchange=load;
