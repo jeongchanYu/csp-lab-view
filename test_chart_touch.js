@@ -10,7 +10,7 @@ const ctx={matchMedia:()=>media,project:'one',localStorage:{getItem:k=>storage.g
  draw(){},reset(){resets++},zoom(c,x,y){result=[...x,...y]},config:()=>({})};
 vm.createContext(ctx);
 vm.runInContext(html.slice(html.indexOf('const portraitCharts='),html.indexOf('const mainBoard=new'))+';this.Board=Board',ctx);
-vm.runInContext(html.slice(html.indexOf('function chartTouch('),html.indexOf('function card(k,')),ctx);
+vm.runInContext(html.slice(html.indexOf('function chartTouch('),html.indexOf('let lastPageWheel=')),ctx);
 ctx.raw=x=>x;
 const c={ready:true,dx:[0,100],dy:[0,100],sx:2,sy:2,ix:x=>x/2,iy:y=>100-y/2,
  a:{addEventListener:(name,f)=>handlers[name]=f,getBoundingClientRect:()=>({left:0,top:0}),clientWidth:200,clientHeight:200}};
@@ -140,22 +140,28 @@ console.log('Right-click drag cancellation passed');
 {
  const chart={a:{clientWidth:320,clientHeight:238},top:10,bottom:200,
   dx:[0,100],dy:[0,100],ix:x=>x-48,iy:y=>200-y};
- const wheel=vm.runInNewContext(html.slice(html.indexOf('function chartWheel('),html.indexOf('function card(k,'))+';chartWheel',
+ const {wheel,remember}=vm.runInNewContext(html.slice(html.indexOf('let lastPageWheel='),html.indexOf("window.addEventListener('wheel',rememberPageWheel"))+';({wheel:chartWheel,remember:rememberPageWheel})',
   {config:()=>({}),raw:v=>v,zoom:(_,x,y)=>{result=[x,y]}});
  function scroll(x,y,opts={}){
   let blocked=false;result=null;
-  wheel(chart,{offsetX:x,offsetY:y,deltaY:100,preventDefault(){blocked=true},...opts});
+  const event={offsetX:x,offsetY:y,clientX:x,clientY:y,timeStamp:1000,deltaY:100,preventDefault(){blocked=true},...opts};
+  wheel(chart,event);
+  remember({...event,defaultPrevented:blocked});
   assert.equal(blocked,!!result);
   return result
  }
  assert.equal(scroll(98,150),null);
- assert.deepEqual(scroll(98,220),[[-10,110],null]);
+ // An axis slides under the cursor. Pausing alone must not trigger zoom.
+ assert.equal(scroll(98,220,{clientY:150,timeStamp:1500}),null);
+ assert.equal(scroll(98,220,{clientY:164,timeStamp:1550}),null);
+ assert.equal(scroll(24,150,{clientX:98,clientY:164,timeStamp:2000}),null);
+ assert.deepEqual(scroll(98,220,{timeStamp:2500}),[[-10,110],null]);
  assert.deepEqual(scroll(24,150),[null,[-10,110]]);
  assert.deepEqual(scroll(98,150,{shiftKey:true,deltaX:100,deltaY:0}),[[10,110],null]);
  assert.deepEqual(scroll(98,150,{ctrlKey:true}),[null,[-10,90]]);
  assert.deepEqual(scroll(98,220,{ctrlKey:true,deltaY:-100}),[null,[10,110]]);
  chart.bottom=160;
  assert.equal(scroll(98,180),null);
- assert.ok(scroll(98,220,{deltaY:-100})[0][0]>0);
+ assert.ok(scroll(98,220,{deltaY:-100,timeStamp:2000})[0][0]>0);
  console.log('Chart wheel scrolling, axis zoom and modifier panning passed');
 }
