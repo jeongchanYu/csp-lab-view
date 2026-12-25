@@ -192,7 +192,9 @@ body:has(.boardMax){overflow:hidden}
 #app.sshView>#sshFrame{display:block}
 #app.sshView.sshMax>header{display:none}
 .board:has(>.card.full)::before{content:"";position:fixed;inset:0;z-index:99;pointer-events:auto}
-#presetForm input{min-width:0;width:0}
+#presetForm{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:9px;margin-bottom:12px}
+#presetForm input{width:100%;min-width:0;box-sizing:border-box}
+#presetForm button{justify-self:end}
 #presetList>.row{padding:10px 0;gap:5px;border-top:1px solid var(--line);flex-wrap:wrap}
 #presetList b{overflow-wrap:anywhere;min-width:80px;flex:1 1 100px}
 #presetList button{padding:0 7px;font-size:.9em}
@@ -1231,7 +1233,7 @@ async function presetMenu(board){
  const valid=()=>p===project&&(!board.run||board===detailBoard);
  editor('대시보드 프리셋','<p>' +esc(p)+' · '+(board.run?'런 그래프 비교':'학습 차트')+
   '에서 공유합니다. 위젯 배치와 설정, 축 선택, 평활화, 확대 동기화를 저장합니다.</p>'+
-  '<form id="presetForm" class="row"><input class="grow" required maxlength="80" placeholder="프리셋 이름" aria-label="프리셋 이름"><button class="main">현재 화면 저장</button></form><div id="presetList"></div>');
+  '<form id="presetForm"><input required maxlength="80" placeholder="프리셋 이름" aria-label="프리셋 이름"><button class="main">현재 화면 저장</button></form><div id="presetList"></div>');
  const area=$('presetList'),form=$('presetForm');
  async function refreshList(){
   const names=await request('list');
