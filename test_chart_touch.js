@@ -140,7 +140,7 @@ console.log('Right-click drag cancellation passed');
 {
  const chart={a:{clientWidth:320,clientHeight:238},top:10,bottom:200,
   dx:[0,100],dy:[0,100],ix:x=>x-48,iy:y=>200-y};
- const {wheel,remember,wheelAxis}=vm.runInNewContext(html.slice(html.indexOf('let lastPageWheel='),html.indexOf("window.addEventListener('wheel',rememberPageWheel"))+';({wheel:chartWheel,remember:rememberPageWheel,wheelAxis})',
+ const {wheel,remember,wheelAxis,panChart}=vm.runInNewContext(html.slice(html.indexOf('let lastPageWheel='),html.indexOf("window.addEventListener('wheel',rememberPageWheel"))+';({wheel:chartWheel,remember:rememberPageWheel,wheelAxis,panChart})',
   {config:()=>({}),raw:v=>v,zoom:(_,x,y)=>{result=[x,y]}});
  function scroll(x,y,opts={}){
   let blocked=false;result=null;
@@ -150,6 +150,13 @@ console.log('Right-click drag cancellation passed');
   assert.equal(blocked,!!result);
   return result
  }
+ const drag={x:100,y:100,dx:chart.dx,dy:chart.dy,sx:2,sy:4};
+ panChart(chart,{...drag,axis:'x'},120,140);
+ assert.deepEqual(result,[[-10,90],null]);
+ panChart(chart,{...drag,axis:'y'},120,140);
+ assert.deepEqual(result,[null,[10,110]]);
+ panChart(chart,drag,120,140);
+ assert.deepEqual(result,[[-10,90],[10,110]]);
  assert.equal(wheelAxis(chart,98,184),null);
  assert.equal(wheelAxis(chart,64,150),null);
  assert.equal(wheelAxis(chart,50,190),'y');
