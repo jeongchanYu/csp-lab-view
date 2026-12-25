@@ -154,11 +154,53 @@ function storage(){
  panel('프로젝트별 데이터 크기',table('프로젝트|지표 및 실행 정보|첨부 파일|합계',store.map(([p,a,b])=>[esc(p),bytes(a),bytes(b),bytes(a+b)])))+
  panel('데이터 관리','<p>백업은 코드 파일과 로그인 기록을 포함합니다. 비밀번호와 세션은 제외되며 복원 시 비밀번호 설정이 필요합니다.</p><div class="tools">'+button('DB 백업 다운로드','backup')+button('빈 공간 회수','vacuum')+button('로그인 기록 삭제','clearAudit')+button('누적 학습 통계 초기화','resetStats')+'</div>')
 }
+let watchingUpdate=false;
+function updatePanel(){
+ const u=data.update;
+ if(!u)return '';
+ const latest=u.latest?'v'+esc(u.latest):'확인 전';
+ const check='<button data-act="checkUpdate" '+(u.busy?'disabled':'')+'>업데이트 확인</button>';
+ const install='<button class="primary" data-act="installUpdate" '+(u.busy||!u.available?'disabled':'')+'>업데이트 및 재시작</button>';
+ return panel('서버 업데이트','<p>현재 v'+esc(data.version)+' · GitHub '+latest+' · 마지막 업데이트 '+when(u.installed*1000)+'</p>'+
+  (u.notes?'<p>최근 변경 · <a target="_blank" rel="noopener" href="https://github.com/jeongchanYu/csp-lab-view/commit/'+esc(u.sha)+'">'+esc(u.notes)+'</a></p>':'')+
+  '<div class="tools">'+check+install+'</div><p role="status">'+esc(u.message||'업데이트 전에 새 버전을 확인하세요.')+'</p>'+
+  '<small>메인 서버만 업데이트합니다. DB 자동 백업 후 재시작하며 SSH 연결은 종료됩니다.</small>')
+}
+async function watchUpdate(){
+ if(watchingUpdate)return;
+ watchingUpdate=true;
+ try{
+  let retries=0;
+  while(tab==='server'&&data?.update?.busy){
+   await new Promise(resolve=>setTimeout(resolve,1800));
+   if(tab!=='server')return;
+   try{
+    const result=await api('updateStatus');
+    if(tab!=='server')return;
+    if(result.current!==data.version){location.reload();return}
+    data.update=result;retries=0;render()
+   }catch{
+    $('msg').textContent='서버에 다시 연결하고 있습니다…';
+    if(++retries>=60){$('msg').textContent='서버 재연결 지연 · 서버 로그를 확인하고 새로고침하세요.';return}
+   }
+  }
+ }finally{watchingUpdate=false}
+}
+async function updateServer(action){
+ const u=data.update;
+ if(!u||u.busy)return;
+ if(action==='installUpdate'&&(!u.available||!confirm('메인 서버를 v'+u.latest+' 버전으로 업데이트할까요? DB를 백업하고 서버를 재시작합니다. 모든 SSH 연결이 끊어집니다.')))return;
+ u.busy=true;render();
+ let result;
+ try{result=await api(action,{sha:u.sha})}
+ catch(e){u.busy=false;render();throw e}
+ if(tab==='server'){data.update=result;render();watchUpdate()}
+}
 function serverInfo(){
  let cpu=previousCPU&&data.now>previousCPU[0]?((data.cpu[0]-previousCPU[1])*100/(data.now-previousCPU[0])).toFixed(1)+'%':'다음 갱신 시 표시';
  previousCPU=[data.now,data.cpu[0]];
  return cards([['CSP Lab View',data.version],['Python',data.python],['프로세스 CPU',cpu],['프로세스 RAM',data.cpu[1]?bytes(data.cpu[1]):'psutil 필요'],['최근 1분 요청/초',data.rate.toFixed(2)]])+
- panel('서버 환경','<p>'+esc(data.os)+'</p><p>시작 '+when(data.started*1000)+' · 가동 '+duration((data.now-data.started)*1000)+'</p>')+panel('최근 DB 및 파일 오류',table('시각|유형',data.errors.slice().reverse().map(([t,e])=>[when(t*1000),esc(e)])))
+ updatePanel()+panel('서버 환경','<p>'+esc(data.os)+'</p><p>시작 '+when(data.started*1000)+' · 가동 '+duration((data.now-data.started)*1000)+'</p>')+panel('최근 DB 및 파일 오류',table('시각|유형',data.errors.slice().reverse().map(([t,e])=>[when(t*1000),esc(e)])))
 }
 
 function render(){
@@ -187,7 +229,7 @@ async function load(){
  if(!(to>from)){ $('view').textContent='조회 기간을 확인하세요.';return }
  let d=await api('snapshot',{start:from,end:to,view:tab}),s=tab==='trash'?await api('trash'):['overview','storage'].includes(tab)?await api('storage'):[];
  if(serial!==seq)return;
- data=d;store=s;$('app').hidden=false;render()
+ data=d;store=s;$('app').hidden=false;render();if(tab==='server'&&data.update?.busy)watchUpdate()
 }
 window.onhashchange=load;
 $('reload').onclick=$('period').onchange=$('from').onchange=$('to').onchange=load;
@@ -197,6 +239,7 @@ function save(blob,name){
 }
 $('view').onclick=async e=>{
  let {act,i}=e.target.dataset;if(!act)return;
+ if(act==='checkUpdate'||act==='installUpdate')return updateServer(act);
  if(['restore','purge','emptyTrash'].includes(act)){
   const row=store.entries[i];
   if(act==='emptyTrash'){
@@ -248,5 +291,5 @@ async function updateBell(){
 window.addEventListener('pageshow',()=>{load();updateBell()});
 window.addEventListener('pagehide',()=>{$('app').hidden=true;seq++});
 setInterval(()=>{if(!document.hidden)updateBell()},5000);
-setInterval(()=>{if(tab==='server'&&!document.hidden)load()},10000)
+setInterval(()=>{if(tab==='server'&&!document.hidden&&!watchingUpdate&&!data?.update?.busy)load()},10000)
 </script></html>

@@ -11,7 +11,7 @@ import re
 import secrets
 import sqlite3
 import ssl
-from . import admin, history, library
+from . import admin, history, library, updates
 import time
 from contextlib import closing
 from http.cookies import SimpleCookie
@@ -21,7 +21,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-WHEEL = "csp_lab_view-0.15.11-py3-none-any.whl"
+VERSION = "0.15.12"
+WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
@@ -559,6 +560,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(result)
         if post and path=="/api/admin":
             action=d["action"]
+            manager=getattr(self.server,"updates",None)
+            if action in ("checkUpdate","installUpdate","updateStatus"):
+                if not manager:
+                    return self.reply({},503)
+                if action=="updateStatus":
+                    return self.reply(manager.status())
+                origin=self.headers.get("Origin")
+                scheme="https" if isinstance(self.connection,ssl.SSLSocket) else "http"
+                if origin!=scheme+"://"+self.headers.get("Host",""):
+                    return self.reply({},403)
+                return self.reply(manager.request(action,d.get("sha")))
             if action=="trash":
                 return self.reply(library.trash_view(db))
             if action in ("restore","purge","emptyTrash","retention"):
@@ -574,8 +586,10 @@ class Handler(BaseHTTPRequestHandler):
                 history.expire(db,now)
                 db.commit()
                 result=admin.snapshot(db,Path(DB),start,end,d.get("view","overview"))
-                result.update(devices=admin.devices(db,sid),ip=ip,version="0.15.11",
+                result.update(devices=admin.devices(db,sid),ip=ip,version=VERSION,
                               envPassword=bool(os.getenv("CSP_LAB_VIEW_PASSWORD")))
+                if manager and d.get("view")=="server":
+                    result["update"]=manager.status()
                 return self.reply(result)
             if action=="storage":
                 return self.reply(admin.storage(db))
@@ -914,7 +928,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({}, 404)
 
 
-def main():
+def main(on_ready=None):
     import argparse
     global DB
     parser = argparse.ArgumentParser(prog="csp-lab-view")
@@ -928,6 +942,8 @@ def main():
     parser.add_argument("--terminal",action="store_true",help="Enable the HTTPS-only SSH relay")
     parser.add_argument("--ssh-host",action="append",default=[],metavar="IP[:PORT]",help="Optional SSH restriction (repeatable, default: all destinations)")
     args = parser.parse_args()
+    if not on_ready:
+        updates.redirect(args.data.resolve()/"server-updates",VERSION)
     hosts = []
     if args.terminal or args.ssh_host:
         if not (args.terminal and args.https):
@@ -984,4 +1000,11 @@ def main():
             server.wheel=wheel.read_bytes()
             print("Local pip package: /packages/"+WHEEL)
         print("Training clients: set CSP_LAB_VIEW_PASSWORD to the dashboard password.", flush=True)
+        manager=server.updates=updates.Manager(server,DB,VERSION)
+        if on_ready:
+            on_ready()
+            manager.state=updates.read_state(manager.root)
+            manager.message=manager.state["message"]
         server.serve_forever()
+    if manager.restart:
+        manager.replace()
