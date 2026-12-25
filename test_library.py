@@ -108,6 +108,23 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.files()["files"]),2)
         self.assertDenied(409,lambda:change("fileMove",source="readme.txt",target="../out"))
 
+    def test_batch_lock(self):
+        self.seed()
+        self.act("duplicate",target="p",newName="copy",metrics=True,params=False,files=False)
+        copy=dict(self.pair,run="copy")
+        self.act("lock",locked=True)
+        def batch(locked,*rows):
+            return self.post("library",project="p",action="lock",locked=locked,batch=list(rows))
+        before=self.act("changes")
+        self.assertEqual(batch(True,self.pair,copy)["changed"],1)
+        self.assertEqual(self.act("changes"),before)
+        self.assertDenied(409,lambda:self.post("delete",**copy))
+        self.assertDenied(409,lambda:batch(False,copy,dict(copy,run="missing")))
+        self.assertDenied(409,lambda:self.post("delete",**copy))
+        self.assertEqual(batch(False,self.pair,copy)["changed"],2)
+        self.assertEqual(batch(False,self.pair,copy)["changed"],0)
+        self.post("delete",project="p",batch=[self.pair,copy])
+
     def test_transfer_lock_restore(self):
         self.seed()
         self.act("notes",note="memo",tags=["best"])

@@ -499,22 +499,40 @@ def restore_metrics(db,pair,data):
             db.execute("INSERT INTO events(project,run,step,payload) VALUES(?,?,?,?)",(*pair,step,json.dumps(point)))
 
 
+def set_locks(db,d,ip):
+    from .server import name
+    project, locked, batch = name(d["project"]), d["locked"], d.get("batch",[d])
+    if type(locked)!=bool or not isinstance(batch,list) or not batch:
+        raise ValueError
+    changed=0
+    for entry in batch:
+        if not isinstance(entry,dict):
+            raise ValueError
+        pair=ident(dict(entry,project=project))
+        if meta(db,pair)["locked"]==locked:
+            continue
+        db.execute("UPDATE run_meta SET locked=? WHERE project=? AND run=?",(int(locked),*pair))
+        log(db,pair,ip,"런 잠금" if locked else "잠금 해제")
+        changed+=1
+    if changed:
+        bump(db,project)
+    revision=db.execute("SELECT revision FROM profile WHERE project=?",(project,)).fetchone()[0]
+    return dict(changed=changed,revision=revision)
+
+
 def manage(db,d,ip):
-    pair=ident(d)
     action=d["action"]
+    if action=="lock":
+        return set_locks(db,d,ip)
+    pair=ident(d)
     info=meta(db,pair)
     if action=="changes":
         return db.execute("SELECT stamp,ip,detail FROM changes WHERE uid=? ORDER BY id DESC",(info["uid"],)).fetchall()
-    if action not in ("lock","duplicate"):
+    if action!="duplicate":
         unlocked(db,pair)
     if action in ("move","duplicate"):
         return transfer(db,pair,d,ip)
-    if action=="lock":
-        if type(d["locked"])!=bool:
-            raise ValueError
-        db.execute("UPDATE run_meta SET locked=? WHERE project=? AND run=?",(int(d["locked"]),*pair))
-        label="런 잠금" if d["locked"] else "잠금 해제"
-    elif action=="notes":
+    if action=="notes":
         from .server import name
         if not isinstance(d["note"],str) or len(d["note"])>20000 or not isinstance(d["tags"],list) or len(d["tags"])>50:
             raise ValueError
