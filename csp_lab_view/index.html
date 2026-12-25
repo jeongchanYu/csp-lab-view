@@ -657,10 +657,10 @@ function hoverRun(id){
  }
 }
 function list(){
- const saved=localState();
+ const saved=localState(),eyes=tabVisibility(saved);
  fields=[...new Set([...Object.keys(labels),...[...runs.values()].flatMap(r=>Object.keys(r.params).map(k=>'p:'+k))])];
  let q=$('query').value.trim().toLowerCase(),keys=[...new Set([...orderKeys,...fields])].filter(k=>fields.includes(k)&&(k==='name'||shown.includes(k)));
- visible=[...runs.values()].filter(r=>{r.state=state(r);r.active=chartVisible(r,saved[r.id]);r.pin=!!saved[r.id]?.pin;r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
+ visible=[...runs.values()].filter(r=>{r.state=state(r);r.active=chartVisible(r,eyes[r.id]);r.pin=!!saved[r.id]?.pin;r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
  if(sortKey)visible.sort((a,b)=>{let x=sortKey==='created'?a.created:val(a,sortKey),y=sortKey==='created'?b.created:val(b,sortKey);return direction*(Number.isFinite(+x)&&Number.isFinite(+y)?x-y:String(x).localeCompare(String(y),'ko',{numeric:true}))});
  visible.sort((a,b)=>Number(b.pin)-Number(a.pin));
  let limit=+$('limit').value,total=Math.max(1,Math.ceil(visible.length/limit));pageIndex=Math.min(pageIndex,total-1);let start=pageIndex*limit;
@@ -765,22 +765,45 @@ async function bulk(action){
  if(action==='delete'){
  if(!confirm((project||'샘플')+' · 선택한 Run '+selected.length+'개를 휴지통으로 보낼까요?\n'+selected.slice(0,10).map(r=>[r.name,r.user,r.host].join(' / ')).join('\n')))return;
  let v=version;if(project)await api('delete',{project,batch:selected.map(identity)});if(v!==version)return;metricCatalog=null;for(let r of selected)runs.delete(r.id)
- }else for(let r of selected)rememberRun(r,{active:action==='show'});render()
+ }else setVisibility(selected,action==='show');render()
 }
 function toggle(i){
- const r=visible[i];rememberRun(r,{active:!r.active});render()
+ const r=visible[i];setVisibility([r],!r.active);render()
 }
 $('query').oninput=render;
 let orderKeys=JSON.parse(localStorage.keys6||'[]'),pageIndex=0,revision;
 function localState(){return JSON.parse(localStorage['runs:'+project]||'{}')}
-function moveLocal(a,b){localStorage['runs:'+b]=localStorage['runs:'+a]||'{}';localStorage.removeItem('runs:'+a)}
-function rememberRun(r,change){
- const saved=localState(),item=saved[r.id]??={};
- if('pin' in change)item.pin=change.pin;
- if('active' in change)item.hidden=!change.active;
+// Snapshot the browser default once per project and tab. Pins remain shared.
+function tabVisibility(saved){
+ const key='eyes:'+project;
+ if(sessionStorage[key]===undefined){
+  const eyes={};
+  for(const [id,item] of Object.entries(saved))if(item.hidden!==undefined)eyes[id]={hidden:item.hidden};
+  sessionStorage[key]=JSON.stringify(eyes)
+ }
+ return JSON.parse(sessionStorage[key])
+}
+function moveLocal(a,b){
+ localStorage['runs:'+b]=localStorage['runs:'+a]||'{}';localStorage.removeItem('runs:'+a);
+ const eyes=sessionStorage.getItem('eyes:'+a);
+ if(eyes===null)sessionStorage.removeItem('eyes:'+b);
+ else sessionStorage.setItem('eyes:'+b,eyes);
+ sessionStorage.removeItem('eyes:'+a)
+}
+function setVisibility(rows,active){
+ const saved=localState(),eyes=tabVisibility(saved);
+ for(const r of rows)eyes[r.id]={hidden:!active};
+ sessionStorage['eyes:'+project]=JSON.stringify(eyes);
+ // Keep one coherent default for future tabs, without changing other open tabs.
+ for(const item of Object.values(saved))delete item.hidden;
+ for(const [id,item] of Object.entries(eyes))(saved[id]??={}).hidden=item.hidden;
  localStorage['runs:'+project]=JSON.stringify(saved)
 }
-function pinRun(i){let r=visible[i];rememberRun(r,{pin:!r.pin});pageIndex=0;list()}
+function pinRun(i){
+ const r=visible[i],saved=localState();
+ (saved[r.id]??={}).pin=!r.pin;
+ localStorage['runs:'+project]=JSON.stringify(saved);pageIndex=0;list()
+}
 $('limit').value=localStorage.limit||'25';$('limit').onchange=e=>{localStorage.limit=e.target.value;pageIndex=0;list()};
 $('prev').onclick=()=>{pageIndex--;list()};$('next').onclick=()=>{pageIndex++;list()};
 $('query').oninput=()=>{pageIndex=0;render()};
@@ -837,7 +860,9 @@ function editRun(r,focus='name',create=false){
   const id=JSON.stringify([n,u,h]);
   await refresh();await choose(p);location.hash=routeURL(p,id)+'&tab=data';return
  }
- await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){let s=localState();s[id]=s[r.id];delete s[r.id];localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){replaceRoute(routeURL(project,id));location.reload();return}
+ await saving;await api('manage',{project,...identity(r),action:'renameRun',newName:n,newUser:u,newHost:h,...(JSON.stringify(params)!==JSON.stringify(r.params)?{params}:{}),...($("runStatus").value!==initialStatus?{status:$("runStatus").value}:{})});let id=JSON.stringify([n,u,h]);if(id!==r.id){const s=localState(),eyes=tabVisibility(s);
+ for(const data of [s,eyes]){data[id]=data[r.id];delete data[r.id]}
+ sessionStorage['eyes:'+project]=JSON.stringify(eyes);localStorage['runs:'+project]=JSON.stringify(s)}if(activeDetail){replaceRoute(routeURL(project,id));location.reload();return}
  await refreshEditedList()
  }
  };

@@ -165,3 +165,24 @@ console.log('Right-click drag cancellation passed');
  assert.ok(scroll(98,220,{deltaY:-100,timeStamp:2000})[0][0]>0);
  console.log('Chart wheel scrolling, axis zoom and modifier panning passed');
 }
+
+// Tabs share browser defaults but keep independent selections across reloads.
+{
+ const localStorage={'runs:p':JSON.stringify({a:{pin:true,hidden:false}})};
+ const openTab=(sessionStorage={})=>{
+  const tab={localStorage,sessionStorage,project:'p'};
+  vm.runInNewContext(html.slice(html.indexOf('function localState()'),html.indexOf('function pinRun(')),tab);
+  tab.read=()=>JSON.stringify(tab.tabVisibility(tab.localState()));
+  return tab
+ };
+ const a=openTab(),b=openTab();
+ assert.equal(a.read(),b.read());
+ a.setVisibility([{id:'a'},{id:'b'}],false);
+ assert.equal(b.read(),'{"a":{"hidden":false}}');
+ assert.equal(openTab(a.sessionStorage).read(),a.read());
+ b.setVisibility([{id:'b'}],true);
+ assert.equal(openTab().read(),b.read());
+ assert.notEqual(a.read(),b.read());
+ assert.equal(a.localState().a.pin,true);
+ console.log('Per-tab visibility, bulk changes and shared pin persistence passed');
+}
