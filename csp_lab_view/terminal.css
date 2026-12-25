@@ -90,5 +90,7 @@ button.orderGrip,.profile button.orderGrip{touch-action:none;cursor:grab;user-se
 .sftpPath{margin:8px 0 12px}
 .sftpPath form{grid-template-columns:minmax(0,1fr) auto;gap:6px}
 .sftpPath nav{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.sftpPath .pathPart{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.sftpPath .pathPart>span{color:var(--mut)}
 .sftpPath nav button{max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:4px 7px}
 .sftpPath nav [aria-current]{background:var(--soft);color:var(--a);font-weight:600}

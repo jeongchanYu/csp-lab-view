@@ -620,14 +620,23 @@ function pathBar(path,reload){
  };
  form.append(field,go);
  const nav=make('nav');nav.setAttribute('aria-label','폴더별 이동');
- const crumb=(label,target)=>nav.append(button(label,()=>reload(target),target));
+ const crumb=(label,target)=>{
+  const item=make('span','pathPart');
+  if(nav.childElementCount>1){
+   const separator=make('span','','/');
+   separator.setAttribute('aria-hidden','true');
+   item.append(separator)
+  }
+  item.append(button(label,()=>reload(target),target));
+  nav.append(item)
+ };
  crumb('/','/');
  let target='';
  for(const part of path.split('/').filter(Boolean)){
   target+='/'+part;
   crumb(part,target)
  }
- nav.lastChild.setAttribute('aria-current','location');
+ nav.lastElementChild.lastElementChild.setAttribute('aria-current','location');
  bar.append(form,nav);
  return bar
 }
