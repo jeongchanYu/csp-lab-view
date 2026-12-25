@@ -72,12 +72,10 @@ aside .search{flex:1;min-width:70px;margin:0}aside .search input{width:100%}asid
 #runs .pin.on svg{fill:currentColor}#runs .pin.on{color:var(--a);background:transparent}
 #chartPanel.boardMax{position:fixed;inset:0;z-index:110;background:var(--bg);overflow:auto}
 body:has(.boardMax){overflow:hidden}
-.chartBar{margin:0 0 12px;gap:7px 15px;clip-path:inset(-6px -6px -6px -4px);font-size:calc(12px * var(--font,1))}
+.chartBar{margin:0 0 12px;gap:7px;font-size:calc(12px * var(--font,1))}
 .chartBar h1{font-size:calc(19px * var(--font,1));white-space:nowrap;color:var(--text);margin:0}
-/* Keep the separator attached to its control and clip it at the start of a wrapped row. */
-.chartBar>label,.chartBar>button:not(#help){position:relative}
-.chartBar>label:not(:first-child)::before,.chartBar>button:not(#help)::before{content:"";position:absolute;inset-inline-start:-8px;top:50%;transform:translateY(-50%);width:1px;height:18px;background:var(--mut);opacity:.45;pointer-events:none}
-.chartBar #help{margin-inline-start:-8px}
+.chartBar>label:has(+label){padding-inline-end:10px}
+.chartBar>label:has(+label>input[type=checkbox]){padding-inline-end:17px}
 .chartBar button,.chartBar select{padding:0 8px;height:31px;gap:4px}
 .chartBar input[type=range]{width:clamp(48px,5vw,100px)}.chartBar label,#body .chartBar label{margin:0;gap:5px;white-space:nowrap}
 #help,#boardFull,#minBoard{width:29px;padding:0}#rename{display:inline-flex;vertical-align:middle;color:var(--a)}
