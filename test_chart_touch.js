@@ -140,7 +140,7 @@ console.log('Right-click drag cancellation passed');
 {
  const chart={a:{clientWidth:320,clientHeight:238},top:10,bottom:200,
   dx:[0,100],dy:[0,100],ix:x=>x-48,iy:y=>200-y};
- const {wheel,remember}=vm.runInNewContext(html.slice(html.indexOf('let lastPageWheel='),html.indexOf("window.addEventListener('wheel',rememberPageWheel"))+';({wheel:chartWheel,remember:rememberPageWheel})',
+ const {wheel,remember,wheelAxis}=vm.runInNewContext(html.slice(html.indexOf('let lastPageWheel='),html.indexOf("window.addEventListener('wheel',rememberPageWheel"))+';({wheel:chartWheel,remember:rememberPageWheel,wheelAxis})',
   {config:()=>({}),raw:v=>v,zoom:(_,x,y)=>{result=[x,y]}});
  function scroll(x,y,opts={}){
   let blocked=false;result=null;
@@ -150,6 +150,12 @@ console.log('Right-click drag cancellation passed');
   assert.equal(blocked,!!result);
   return result
  }
+ assert.equal(wheelAxis(chart,98,184),null);
+ assert.equal(wheelAxis(chart,64,150),null);
+ assert.equal(wheelAxis(chart,50,190),'y');
+ assert.equal(wheelAxis(chart,58,198),'x');
+ assert.deepEqual(scroll(98,185),[[-10,110],null]);
+ assert.deepEqual(scroll(63,150),[null,[-10,110]]);
  assert.equal(scroll(98,150),null);
  // An axis slides under the cursor. Pausing alone must not trigger zoom.
  assert.equal(scroll(98,220,{clientY:150,timeStamp:1500}),null);
