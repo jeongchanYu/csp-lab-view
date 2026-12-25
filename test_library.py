@@ -108,6 +108,22 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.files()["files"]),2)
         self.assertDenied(409,lambda:change("fileMove",source="readme.txt",target="../out"))
 
+    def test_presets(self):
+        self.seed()
+        def presets(action,kind="preset",project="p",**fields):
+            return self.post("presets",project=project,kind=kind,action=action,**fields)
+        view=dict(axis=1,smoothing=20,sync=False)
+        value=dict(items=[dict(id="first",type="max",metrics=["loss"],x=0,y=0,w=20,h=10)],known=["loss"],view=view)
+        presets("save",name="Test",value=value)
+        self.assertDenied(409,lambda:presets("save",name="Test",value=value))
+        self.assertEqual(presets("list"),["Test"])
+        self.assertEqual(presets("list",kind="runPreset"),[])
+        self.assertEqual(presets("list",project="dest"),[])
+        presets("rename",name="Test",next="New")
+        self.assertEqual(presets("load",name="New")["view"],view)
+        presets("delete",name="New")
+        self.assertEqual(presets("list"),[])
+
     def test_batch_lock(self):
         self.seed()
         self.act("duplicate",target="p",newName="copy",metrics=True,params=False,files=False)

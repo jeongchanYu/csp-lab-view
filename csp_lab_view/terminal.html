@@ -32,6 +32,11 @@
  <footer><span id="status">대기 중</span><span id="dimensions"></span></footer>
 </section>
 </main>
+<dialog id="fileEditor">
+ <div class="row"><b class="grow" id="editPath"></b><button id="closeRemote" aria-label="편집기 닫기">×</button></div>
+ <textarea id="remoteText" aria-label="원격 파일 내용" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+ <div class="row"><small class="grow" id="editStatus" role="status"></small><button id="saveRemote" class="primary">저장 · Ctrl+S</button></div>
+</dialog>
 <dialog id="dialog"></dialog><output id="toast" hidden role="status"></output>
 <script src="/header.js"></script><script src="/vendor/xterm.js"></script><script src="/vendor/addon-fit.js"></script><script src="/terminal.js"></script>
 </body></html>

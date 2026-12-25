@@ -121,6 +121,21 @@ def copy_db(src, dest):
             raise RuntimeError("Database verification failed")
 
 
+def change_history(current, release=None):
+    records=json.loads(Path(__file__).with_name("changes.json").read_text(encoding="utf8"))
+    if release and release.get("available"):
+        try:
+            remote=json.loads(fetch(f"https://raw.githubusercontent.com/{REPO}/{release['sha']}/csp_lab_view/changes.json"))
+            for v,note in remote.items():
+                if version(current)<version(v)<=version(release["latest"]) and isinstance(note,str):
+                    records[v]=note[:2000]
+        except (OSError,ValueError,TypeError,AttributeError):
+            pass
+        records.setdefault(release["latest"],release["notes"])
+    return [dict(version=v,notes=records[v],pending=version(v)>version(current))
+            for v in sorted(records,key=version,reverse=True)]
+
+
 class Manager:
     def __init__(self, server, db, current):
         self.server, self.db, self.current = server, db.resolve(), current
@@ -128,14 +143,23 @@ class Manager:
         self.lock = threading.Lock()
         self.info = {}
         self.busy = False
+        self.history=change_history(current)
+        self.next_auto = 0
         self.next_check = 0
         self.restart = None
         self.state = read_state(self.root)
         self.message = self.state.get("message","")
 
     def status(self):
-        return dict(**self.info, busy=self.busy, message=self.message,
+        return dict(**self.info, history=self.history, busy=self.busy, message=self.message,
                     installed=self.state.get("installed"), current=self.current)
+
+    def notice(self):
+        if time.monotonic()>=self.next_auto:
+            self.request("checkUpdate")
+        info=self.info
+        if info.get("available"):
+            return dict(id="update-"+info["latest"], update=info["latest"], time=0)
 
     def request(self, action, sha=None):
         with self.lock:
@@ -145,7 +169,7 @@ class Manager:
                 if time.monotonic()<self.next_check:
                     return self.status()
                 self.next_check=time.monotonic()+15
-                self.info={}
+                self.next_auto=time.monotonic()+3*3600
                 self.message="GitHub에서 버전을 확인하고 있습니다."
             elif action=="installUpdate":
                 if not sha or sha!=self.info.get("sha") or not self.info.get("available"):
@@ -162,6 +186,7 @@ class Manager:
             if action=="checkUpdate":
                 release=latest()
                 release["available"]=version(release["latest"])>version(self.current)
+                self.history=change_history(self.current, release)
                 self.info=release
                 self.message="업데이트할 수 있습니다." if release["available"] else "최신 버전입니다."
             else:

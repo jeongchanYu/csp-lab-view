@@ -551,6 +551,59 @@ async function monitor(area,token){
  }));
  if(token===panels)timer=setTimeout(()=>monitor(area,token),10000)
 }
+async function editRemote(s,path){
+ const d=$('fileEditor'),input=$('remoteText'),status=$('editStatus'),saveBtn=$('saveRemote');
+ if(d.open||s.editLoading)return;
+ s.editLoading=true;
+ const file=(action,extra={})=>rpc(s,'file',{action,path,...extra});
+ let snapshot;
+ try{snapshot=await file('editRead')}
+ catch(err){notice(err.message);return}
+ finally{s.editLoading=false}
+ if(!s.ready||s!==current||!workspaceVisible())return;
+ const original=new TextDecoder().decode(bytes(snapshot.content));
+ const newline=original.match(/\r\n|\r|\n/)?.[0]||'\n';
+ const bom=snapshot.content.startsWith('77u/');
+ $('editPath').textContent=s.name+' · '+path;
+ input.value=original;
+ let saved=input.value,writing=false;
+ const dirty=()=>input.value!==saved;
+ function update(){
+  saveBtn.disabled=writing||!dirty();
+  status.textContent=dirty()?'수정됨':'UTF-8 · '+(newline==='\r\n'?'CRLF':newline==='\r'?'CR':'LF')
+ }
+ function close(){
+  if(!writing&&(!dirty()||confirm('저장하지 않은 변경 사항을 버릴까요?')))d.close()
+ }
+ $('closeRemote').onclick=close;
+ d.oncancel=e=>{e.preventDefault();close()};
+ d.onpointerdown=e=>{
+  const b=d.getBoundingClientRect();
+  if(e.target===d&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))close()
+ };
+ d.onclose=()=>{
+  input.value='';input.oninput=input.onkeydown=d.oncancel=d.onpointerdown=saveBtn.onclick=$('closeRemote').onclick=null;
+  if(panel==='files'&&current===s&&s.ready)showPanel('files')
+ };
+ input.oninput=update;
+ input.onkeydown=e=>{
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){e.preventDefault();saveBtn.click()}
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();input.setRangeText('    ',input.selectionStart,input.selectionEnd,'end');update()}
+ };
+ saveBtn.onclick=async()=>{
+  if(writing||!dirty())return;
+  const text=input.value,data=utf((bom?'\uFEFF':'')+text.replace(/\n/g,newline));
+  if(data.length>1048576){status.textContent='1 MiB를 초과해 저장할 수 없습니다.';return}
+  writing=true;saveBtn.disabled=true;status.textContent='저장 중…';
+  try{
+   const result=await file('editSave',{content:b64(data),version:snapshot.version});
+   snapshot.version=result.version;saved=text;
+   status.textContent=dirty()?'수정됨':'저장 완료'
+  }catch(err){status.textContent=err.message}
+  finally{writing=false;saveBtn.disabled=!dirty()}
+ };
+ update();d.showModal();input.focus()
+}
 async function files(area,s,path){
  const file=(action,extra={})=>rpc(s,'file',{action,...extra});
  area.textContent='디렉터리 조회 중…';
@@ -602,7 +655,10 @@ async function files(area,s,path){
   area.replaceChildren(make('p','',dir.path),controls,progress);
   for(const [name,folder,size] of dir.items.sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))){
    const link=button((folder?'▸  ':'↓  ')+name,()=>folder?reload(join(name)):transfer(name),folder?name:name+' · '+size+' bytes');
-   link.className='file';area.append(link)
+   link.className='file';
+   const row=make('div','sftpEntry');row.append(link);
+   if(!folder&&size<=1048576)row.append(button('편집',()=>editRemote(s,join(name)),name+' 편집'));
+   area.append(row)
   }
  }catch(err){area.textContent=err.message}
 }

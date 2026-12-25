@@ -96,6 +96,18 @@ u['transition'](Path(sys.argv[2]),Path(sys.argv[3]),'99.0.0',['--data',sys.argv[
             else:
                 launch.assert_called_once_with(target,sys.argv[1:])
 
+    def test_history_and_notification(self):
+        release=dict(RELEASE,available=True)
+        remote={"99.0.0":"latest","98.0.0":"intermediate"}
+        with patch.object(updates,"fetch",return_value=json.dumps(remote).encode()):
+            history=updates.change_history(server.VERSION,release)
+        self.assertEqual([r["version"] for r in history if r["pending"]],list(remote))
+        m=updates.Manager(Mock(),self.db,server.VERSION)
+        m.next_auto=float("inf")
+        self.assertIsNone(m.notice())
+        m.info=release
+        self.assertEqual(m.notice()["update"],"99.0.0")
+
     def test_success(self):
         self.transition(False)
 

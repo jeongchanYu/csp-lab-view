@@ -24,3 +24,5 @@ header button:hover,header .headerLink:hover{background:var(--bg);color:var(--te
 #miniMenu #readAll{width:auto;height:28px;color:var(--a);font-size:13px}
 #miniMenu #readAll:disabled{color:var(--mut);opacity:.8;cursor:default}
 #miniMenu .row:has(#readAll){flex-wrap:wrap;gap:5px}
+
+#adminLink[data-update="새 버전"]::after{content:attr(data-update);border-radius:6px;background:var(--a);color:var(--paper);padding:2px 5px;font-size:.8em}

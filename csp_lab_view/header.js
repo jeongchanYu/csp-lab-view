@@ -83,7 +83,9 @@ async function checkNotices(){
  if(request!==noticeRequest||scope!==(localStorage.noticeScope||''))return;
  const changed=JSON.stringify(rows)!==JSON.stringify(notices);
  notices=rows;
- const newest=notices[0]?.id||0;
+ const latest=notices.find(n=>n.update);
+ if($('adminLink').dataset)$('adminLink').dataset.update=latest?'새 버전':'';
+ const newest=notices.find(n=>!n.update)?.id||0;
  // Migrate only existing entries once. A stale ID from an older database
  // must never suppress future notifications.
  if(localStorage.readNoticesV2===undefined&&localStorage.readNotice){
@@ -91,7 +93,7 @@ async function checkNotices(){
   acknowledged=new Set(notices.filter(n=>old<=newest&&n.id<=old).map(noticeKey));
   localStorage.readNoticesV2=JSON.stringify([...acknowledged])
  }
- const arrived=lastNotice!==null&&notices.some(n=>n.id>lastNotice&&unread(n));
+ const arrived=lastNotice!==null&&notices.some(n=>!n.update&&n.id>lastNotice&&unread(n));
  if(lastNotice!==newest)window.sessionStorage?.setItem('lastNoticePoll',JSON.stringify({scope,id:newest}));
  lastNotice=newest;bell();
  if(arrived)chime();
@@ -129,6 +131,7 @@ window.addEventListener('storage',e=>{
 bell();
  function noticeLink(n){
   const dot=unread(n)?'● ':'',time=new Date(n.time).toLocaleString();
+  if(n.update)return '<a class="notice" data-notice="'+esc(n.id)+'" href="/admin#server"><div><strong>'+dot+'새 버전 v'+esc(n.update)+'</strong><br><small>변경 이력 확인 및 서버 업데이트</small></div></a>';
   if(n.security){
    const label={login_failures:'로그인 연속 실패',auto_block:'로그인 자동 차단',rate:'분당 요청 한도 초과'}[n.status];
    const url=n.status==='login_failures'?'/admin#audit':'/admin#security';
@@ -145,7 +148,7 @@ $('bell').onclick=async()=>{
  $('readAll').onclick=()=>{markNoticesRead(notices);renderNoticeList()};
  $('noticeList').onclick=e=>{
   const link=e.target.closest('[data-notice]');
-  if(link){markNoticesRead(notices.filter(n=>n.id===Number(link.dataset.notice)));hideMenu()}
+  if(link){markNoticesRead(notices.filter(n=>String(n.id)===link.dataset.notice));hideMenu()}
  };
  const select=$('noticeScope');
  if(scope&&![...select.options].some(o=>o.value===scope))select.add(new Option('대상 없음 · '+scope.slice(scope.indexOf(':')+1),scope));

@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.15.14"
+VERSION = "0.16.0"
 WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
@@ -252,6 +252,12 @@ def board_spec(value):
     if not isinstance(value,dict) or not isinstance(value.get("items"),list) or len(value["items"])>512:
         raise ValueError
     output = {"items":[], "known":[name(k) for k in value.get("known",[])]}
+    if "view" in value:
+        view=value["view"]
+        if (not isinstance(view,dict) or view["axis"] not in (0,1)
+                or type(view["smoothing"])!=int or not 0<=view["smoothing"]<=99):
+            raise ValueError
+        output["view"]=dict(axis=int(view["axis"]),smoothing=view["smoothing"],sync=bool(view["sync"]))
     for w in value["items"]:
         if not isinstance(w,dict) or w["type"] not in ("graph","min","max"):
             raise ValueError
@@ -268,6 +274,35 @@ def board_spec(value):
             raise ValueError
         output["items"].append(item)
     return output
+
+
+def presets(db, project, data):
+    kind, action = data["kind"], data["action"]
+    if kind not in ("preset","runPreset"):
+        raise ValueError
+    if action=="list":
+        return [r[0] for r in db.execute("SELECT item FROM prefs WHERE project=? AND kind=? ORDER BY item COLLATE NOCASE",(project,kind))]
+    key = (project,kind,name(data["name"]))
+    row = db.execute("SELECT value FROM prefs WHERE project=? AND kind=? AND item=?",key).fetchone()
+    if action=="save":
+        if row and data.get("overwrite") is not True:
+            raise library.Conflict("이미 같은 이름의 프리셋이 있습니다.")
+        value = board_spec(data["value"])
+        db.execute("INSERT OR REPLACE INTO prefs VALUES(?,?,?,?)", (*key,json.dumps(value)))
+        return {}
+    if not row:
+        raise library.Conflict("프리셋이 삭제되었거나 이름이 변경되었습니다.")
+    if action=="load":
+        return json.loads(row[0])
+    if action=="rename":
+        if not db.execute("UPDATE OR IGNORE prefs SET item=? WHERE project=? AND kind=? AND item=?",
+                          (name(data["next"]),*key)).rowcount:
+            raise library.Conflict("이미 같은 이름의 프리셋이 있습니다.")
+    elif action=="delete":
+        db.execute("DELETE FROM prefs WHERE project=? AND kind=? AND item=?",key)
+    else:
+        raise ValueError
+    return {}
 
 
 def edit_metric(db, project, d):
@@ -326,7 +361,7 @@ def rename(db, p, d):
                           WHERE project=? AND run=?""",(b,*new,p,a))
             db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
             for kind, item, value in db.execute(
-                    "SELECT kind,item,value FROM prefs WHERE project=? AND kind IN ('dashboard','detail')",
+                    "SELECT kind,item,value FROM prefs WHERE project=? AND kind IN ('dashboard','detail','preset','runPreset')",
                     (p,)).fetchall():
                 board = json.loads(value)
                 changed = False
@@ -667,9 +702,12 @@ class Handler(BaseHTTPRequestHandler):
                 # Keep security warnings visible regardless of the training filter.
                 sql+=f" WHERE project='' OR {field}=?"
                 args=(name(value),)
-            return self.reply([dict(id=i,project=p,run=json.loads(r),status=s,time=t) if p else
+            alerts=[dict(id=i,project=p,run=json.loads(r),status=s,time=t) if p else
                                dict(id=i,security=True,ip=json.loads(r)[0],count=json.loads(r)[1],status=s,time=t)
-                               for i,p,r,s,t in db.execute(sql+" ORDER BY id DESC LIMIT 100",args)])
+                               for i,p,r,s,t in db.execute(sql+" ORDER BY id DESC LIMIT 100",args)]
+            manager=getattr(self.server,"updates",None)
+            update=manager.notice() if manager else None
+            return self.reply(([update] if update else [])+alerts)
         if not post and path == "/api/catalog":
             rows = db.execute("""SELECT p.project,p.icon,p.color,p.used,p.revision,
                         (SELECT count(*) FROM owners WHERE project=p.project AND source!='deleted')
@@ -680,7 +718,7 @@ class Handler(BaseHTTPRequestHandler):
             extra=[["metadata",r,dict(note=n,tags=json.loads(t),locked=bool(l))] for r,n,t,l in db.execute(
                 "SELECT run,note,tags,locked FROM run_meta WHERE project=? AND (note!='' OR tags!='[]' OR locked=1)",(project,))]
             prefs = [[k, i, json.loads(v)] for k,i,v in db.execute(
-                "SELECT kind,item,value FROM prefs WHERE project=?", (project,))]
+                "SELECT kind,item,value FROM prefs WHERE project=? AND kind NOT IN ('preset','runPreset')", (project,))]
             for kind, _, value in prefs:
                 if kind == "sampleHidden":
                     hidden = {tuple(row) for row in value}
@@ -717,11 +755,15 @@ class Handler(BaseHTTPRequestHandler):
             library.log(db,pair,ip,"파일 업로드 · "+", ".join(list(additions)[:10]))
             db.commit()
             return self.reply({})
-        if post and path in ("/api/manage","/api/preference","/api/delete"):
+        if post and path in ("/api/manage","/api/preference","/api/delete","/api/presets"):
             project = name(d["project"])
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
                 return self.reply({},404)
+            if path == "/api/presets":
+                result=presets(db,project,d)
+                db.commit()
+                return self.reply(result)
             if path == "/api/manage":
                 if d["action"] in ("editMetric","importMetrics","renameRun"):
                     library.unlocked(db,library.ident(d))

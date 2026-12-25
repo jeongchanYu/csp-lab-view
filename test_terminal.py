@@ -64,11 +64,30 @@ if ssh:
     class MemoryFS(ssh.SFTPServerInterface):
         data = b""
 
+        def lstat(self,path):
+            attrs=ssh.SFTPAttributes.from_stat(os.stat(__file__))
+            attrs.st_size=len(self.data)
+            return attrs
+
+        stat=lstat
+
+        def chattr(self,path,attrs):
+            return ssh.SFTP_OK
+
+        def posix_rename(self,old,new):
+            self.data=self.temp
+            return ssh.SFTP_OK
+
+        def remove(self,path):
+            self.temp=None
+            return ssh.SFTP_OK
+
         def open(self, path, flags, attr):
             h=ssh.SFTPHandle(flags)
             if flags & os.O_WRONLY:
                 h.writefile=io.BytesIO()
-                h.close=lambda: setattr(self,"data",h.writefile.getvalue())
+                key="temp" if "/.csp-edit-" in path else "data"
+                h.close=lambda: setattr(self,key,h.writefile.getvalue())
             else:
                 h.readfile=io.BytesIO(self.data)
                 h.stat=lambda:ssh.SFTPAttributes.from_stat(os.stat(__file__))
@@ -259,6 +278,14 @@ class TerminalTest(unittest.TestCase):
         for action in ("upload","write","end","download"):
             self.assertNotIn("error",rpc("file",action=action,path="test",chunk="aGk="))
         self.assertEqual(rpc("file",action="read")["chunk"],"aGk=")
+        original=rpc("file",action="editRead",path="/test.txt")
+        self.assertEqual(original["content"],"aGk=")
+        saved=rpc("file",action="editSave",path="/test.txt",content="bmV3",version=original["version"])
+        self.assertNotEqual(saved["version"],original["version"])
+        conflict=rpc("file",action="editSave",path="/test.txt",content="b2xk",version=original["version"])
+        self.assertIn("error",conflict)
+        self.assertIn("error",rpc("file",action="editSave",path="/test.txt",content="AA==",version=saved["version"]))
+        self.assertEqual(rpc("file",action="editRead",path="/test.txt")["content"],"bmV3")
         conn=sqlite3.connect(server.DB)
         conn.execute("DELETE FROM sessions")
         conn.commit()

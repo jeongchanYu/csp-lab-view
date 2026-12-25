@@ -17,6 +17,10 @@ h1,h2,p{margin:0}h1{font-size:1.55rem;letter-spacing:-.04em}h2{font-size:1.05rem
 .rank{display:grid;grid-template-columns:minmax(60px,1fr) 2fr auto;align-items:center;gap:10px;margin-top:12px}.rank span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank b{background:var(--tint);height:9px;border-radius:4px}.rank i{display:block;height:100%;border-radius:4px;background:var(--bar)}
 #msg:not(:empty){padding:12px 3vw;background:var(--tint)}input[type=number]{width:96px}.tools{margin:10px 0}.heat{display:grid;grid-template-columns:36px repeat(24,1fr);gap:3px;min-width:630px;font-size:.8rem;text-align:center}.heat i{height:22px;border-radius:3px;background:var(--bar)}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:15px;gap:14px}nav{display:flex}nav a{padding:6px 9px}article{padding:13px}}
+.changes summary{cursor:pointer;font-weight:600;margin-top:12px}
+.changes ul{list-style:none;margin:0;padding:0}
+.changes li{border-top:1px solid var(--line);padding:10px 0 4px;overflow-wrap:anywhere}
+.changes li b{color:var(--red)}.changes p{margin:4px 0}
 </style>
 <link rel="stylesheet" href="/header.css">
 <header data-admin></header><div id="miniMenu" popover="auto"></div>
@@ -155,6 +159,14 @@ function storage(){
  panel('데이터 관리','<p>백업은 코드 파일과 로그인 기록을 포함합니다. 비밀번호와 세션은 제외되며 복원 시 비밀번호 설정이 필요합니다.</p><div class="tools">'+button('DB 백업 다운로드','backup')+button('빈 공간 회수','vacuum')+button('로그인 기록 삭제','clearAudit')+button('누적 학습 통계 초기화','resetStats')+'</div>')
 }
 let watchingUpdate=false;
+let historyOpen=false;
+function updateHistory(u){
+ const changes=u.history||[];
+ if(!changes.length)return '';
+ const row=c=>'<li><b>v'+esc(c.version)+(c.version===data.version?' · 현재':c.pending?' · 업데이트 예정':'')+'</b><p>'+esc(c.notes)+'</p></li>';
+ return '<div class="changes"><ul>'+changes.filter(c=>c.pending).map(row).join('')+'</ul>'+
+  '<details id="updateHistory" '+(historyOpen?'open':'')+'><summary>버전별 변경 이력</summary><ul>'+changes.filter(c=>!c.pending).map(row).join('')+'</ul></details></div>'
+}
 function updatePanel(){
  const u=data.update;
  if(!u)return '';
@@ -164,7 +176,7 @@ function updatePanel(){
  return panel('서버 업데이트','<p>현재 v'+esc(data.version)+' · GitHub '+latest+' · 마지막 업데이트 '+when(u.installed*1000)+'</p>'+
   (u.notes?'<p>최근 변경 · <a target="_blank" rel="noopener" href="https://github.com/jeongchanYu/csp-lab-view/commit/'+esc(u.sha)+'">'+esc(u.notes)+'</a></p>':'')+
   '<div class="tools">'+check+install+'</div><p role="status">'+esc(u.message||'새 버전을 확인합니다.')+'</p>'+
-  '<small>메인 서버만 업데이트합니다. DB 자동 백업 후 재시작하며 SSH 연결은 종료됩니다.</small>')
+  '<small>메인 서버만 업데이트합니다. DB 자동 백업 후 재시작하며 SSH 연결은 종료됩니다.</small>'+updateHistory(u))
 }
 async function watchUpdate(){
  if(watchingUpdate)return;
@@ -206,6 +218,7 @@ function serverInfo(){
 function render(){
  stats=aggregate(data.history,from,to);
  $('view').innerHTML=({overview,audit:auditPanel,devices,security,storage,trash,server:serverInfo}[tab]||(()=>breakdown(tab)))();
+ if(tab==='server'&&$('updateHistory'))$('updateHistory').ontoggle=e=>historyOpen=e.target.open;
  if(tab==='audit'){shown=100;auditRows();$('search').oninput=$('result').onchange=()=>{shown=100;auditRows()}}
  for(let el of document.querySelectorAll('.chart'))el.scrollLeft=el.scrollWidth;
  const blocked=data.access.filter(a=>a[3]>data.now);

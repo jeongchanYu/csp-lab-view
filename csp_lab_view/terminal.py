@@ -4,6 +4,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import os
 import re
 import select
 import shlex
@@ -122,6 +123,61 @@ def size(data):
     return {"width":max(10,min(500,int(data["cols"]))),"height":max(2,min(250,int(data["rows"])))}
 
 
+EDIT_LIMIT = 1024 * 1024
+
+
+class EditError(ValueError):
+    pass
+
+
+def text_bytes(data):
+    if len(data)>EDIT_LIMIT or b"\0" in data:
+        raise EditError("1 MiB 이하의 UTF-8 텍스트 파일만 편집할 수 있습니다.")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise EditError("UTF-8로 저장된 파일만 편집할 수 있습니다.") from None
+    return data
+
+
+def read_remote(sftp, path, writable=False):
+    attrs = sftp.lstat(path)
+    if not stat.S_ISREG(attrs.st_mode):
+        raise EditError("일반 파일만 편집할 수 있습니다. 링크는 원본 경로를 여세요.")
+    if attrs.st_size>EDIT_LIMIT:
+        raise EditError("1 MiB 이하의 파일만 편집할 수 있습니다.")
+    with sftp.open(path,"r+" if writable else "rb") as f:
+        data=text_bytes(f.read(EDIT_LIMIT+1))
+    return data, attrs, hashlib.sha256(data).hexdigest()
+
+
+def save_remote(sftp, path, data, expected):
+    text_bytes(data)
+    folder=path.rsplit("/",1)[0]
+    tmp=folder+"/.csp-edit-"+os.urandom(12).hex()
+    with sftp.open(tmp,"wx") as f:
+        try:
+            sftp.chmod(tmp,0o600)
+            f.write(data)
+            f.flush()
+            f.close()
+            _,attrs,current=read_remote(sftp,path,writable=True)
+            if current!=expected:
+                raise EditError("다른 곳에서 파일을 변경했습니다. 편집 내용을 복사한 뒤 다시 열어 주세요.")
+            new=sftp.stat(tmp)
+            if new.st_uid!=attrs.st_uid or new.st_gid!=attrs.st_gid:
+                raise EditError("파일 소유자 또는 그룹이 바뀌므로 저장하지 않았습니다.")
+            sftp.chmod(tmp,attrs.st_mode & 0o777)
+            sftp.posix_rename(tmp,path)
+        except Exception:
+            try:
+                sftp.remove(tmp)
+            except (OSError,paramiko.SSHException):
+                pass
+            raise
+    return hashlib.sha256(data).hexdigest()
+
+
 class Files:
     """Chunk transfers use an exclusive handle so uploads cannot replace existing files."""
     def __init__(self, transport):
@@ -146,6 +202,13 @@ class Files:
             self.client = paramiko.SFTPClient(channel)
         sftp = self.client
         op, path = data["action"], data.get("path","")
+        if op in ("editRead","editSave"):
+            if not isinstance(path,str) or not path.startswith("/"):
+                raise ValueError
+            if op=="editRead":
+                content,_,version=read_remote(sftp,path)
+                return dict(content=base64.b64encode(content).decode(),version=version)
+            return dict(version=save_remote(sftp,path,base64.b64decode(data["content"],validate=True),data["version"]))
         if op == "list":
             path = sftp.normalize(path or ".")
             items = []
@@ -278,6 +341,8 @@ class Relay:
             try:
                 result = dict(gpus=gpu_status(self.transport)) if op=="gpu" else self.files.request(data)
                 self.send(type="reply",id=data["id"],**result)
+            except EditError as exc:
+                self.send(type="reply",id=data["id"],error=str(exc))
             except (OSError,EOFError,ValueError,paramiko.SSHException):
                 self.send(type="reply",id=data["id"],error="GPU 정보를 읽지 못했습니다." if op=="gpu" else
                           "SFTP 요청 실패 · 경로, 권한, 중복 파일명과 연결 상태를 확인하세요.")
@@ -326,7 +391,7 @@ class Relay:
                     self.sock.sendall(self.ws.send(event.response()))
                 elif isinstance(event,ws.TextMessage):
                     self.buffer += event.data
-                    if len(self.buffer)>196608:
+                    if len(self.buffer)>1500000:
                         raise ValueError
                     if event.message_finished:
                         msg=json.loads(self.buffer)
