@@ -112,7 +112,7 @@ class LibraryTest(unittest.TestCase):
         self.seed()
         def presets(action,kind="preset",project="p",**fields):
             return self.post("presets",project=project,kind=kind,action=action,**fields)
-        view=dict(axis=1,smoothing=20,sync=False)
+        view=dict(axis=1,smoothing=20,sync=False,hoverSync=False)
         value=dict(items=[dict(id="first",type="max",metrics=["loss"],x=0,y=0,w=20,h=10)],known=["loss"],view=view)
         presets("save",name="Test",value=value)
         self.assertDenied(409,lambda:presets("save",name="Test",value=value))

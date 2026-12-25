@@ -186,3 +186,26 @@ console.log('Right-click drag cancellation passed');
  assert.equal(a.localState().a.pin,true);
  console.log('Per-tab visibility, bulk changes and shared pin persistence passed');
 }
+
+// Hover shares data coordinates across independent axes, only within this board.
+{
+ const frames=new Map(),redrawn=[];
+ const hoverCtx={innerWidth:1000,innerHeight:720,config:()=>({xlog:true}),
+  raw:(x,log)=>log?10**x:x,draw:peer=>redrawn.push(peer),
+  requestAnimationFrame:fn=>{frames.set(1,fn);return 1},cancelAnimationFrame:id=>frames.delete(id)};
+ vm.runInNewContext(html.slice(html.indexOf('const portraitCharts='),html.indexOf('const mainBoard=new'))+';this.Board=Board',Object.assign(hoverCtx,{matchMedia:()=>media}));
+ const source={ready:true,a:{clientWidth:350},top:10,bottom:200,ix:x=>x/100,el:{classList:{contains:()=>false}}};
+ const peer={ready:true,a:{getBoundingClientRect:()=>({left:0,right:300,top:0,bottom:200})}};
+ const panel=Object.assign(Object.create(hoverCtx.Board.prototype),{graphs:new Map([[1,source],[2,peer]]),hoverSync:{checked:true}});
+ panel.linkHover(source,[100,80]);
+ panel.linkHover(source,[200,80]);
+ assert.equal(panel.cursor.x,100);
+ frames.get(1)();
+ assert.deepEqual(redrawn,[peer]);
+ panel.linkHover(source,null);
+ assert.equal(panel.cursor,null);
+ panel.hoverSync.checked=false;
+ panel.linkHover(source,[200,80]);
+ assert.equal(panel.cursor,null);
+ console.log('Hover synchronization and log conversion passed');
+}
