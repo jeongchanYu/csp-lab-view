@@ -108,6 +108,16 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.files()["files"]),2)
         self.assertDenied(409,lambda:change("fileMove",source="readme.txt",target="../out"))
 
+    def test_extended_run_colors(self):
+        from csp_lab_view.server import PALETTE, next_run_color
+        self.assertNotEqual(next_run_color({"#1f77b5":None}),PALETTE[0])
+        recent = {}
+        for _ in range(126):
+            shade = next_run_color(recent)
+            self.assertRegex(shade,r"^#[0-9a-f]{6}$")
+            self.assertNotIn(shade,recent)
+            recent = {shade:None,**recent}
+
     def test_project_run_colors(self):
         from csp_lab_view.server import PALETTE
         self.seed()
@@ -125,9 +135,9 @@ class LibraryTest(unittest.TestCase):
             create(str(i))
         self.assertEqual(set(colors().values()),set(PALETTE))
         create("repeat")
-        self.assertEqual(colors()["repeat"],PALETTE[0])
+        self.assertNotIn(colors()["repeat"],PALETTE)
         create("next")
-        self.assertEqual(colors()["next"],PALETTE[2])
+        self.assertEqual(len(set(colors().values())),12)
         create("independent","dest")
         self.assertEqual(colors("dest")["independent"],PALETTE[0])
         self.post("preference",**self.pair,kind="color",value="#ABCDEF")

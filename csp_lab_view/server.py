@@ -1,5 +1,6 @@
 """CSP Lab View - Python 3.10+, standard library only."""
 import base64
+import colorsys
 import csv
 import getpass
 import gzip
@@ -14,6 +15,7 @@ import ssl
 from . import admin, history, library, updates
 import time
 from contextlib import closing
+from functools import lru_cache
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer as Server
@@ -21,14 +23,48 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.16.18"
+VERSION = "0.16.19"
 WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
 
 
+def color_coordinates(shade):
+    rgb = bytes.fromhex(shade[1:])
+    return colorsys.rgb_to_yiq(*(v/255 for v in rgb))
+
+
+@lru_cache(maxsize=1)
+def extra_run_colors():
+    """Generate saturated candidates with moderate luminance for both chart themes."""
+    candidates = {}
+    for hue in range(0,360,3):
+        for lightness in (.36,.46,.56,.66):
+            for saturation in (.62,.93):
+                rgb = colorsys.hls_to_rgb(hue/360,lightness,saturation)
+                linear = [v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
+                brightness = sum(v*w for v,w in zip(linear,(.2126,.7152,.0722)))
+                if .15 <= brightness <= .30:
+                    shade = "#" + bytes(round(v*255) for v in rgb).hex()
+                    candidates[shade] = color_coordinates(shade)
+    return candidates
+
+
+def next_run_color(recent):
+    """Input contains distinct colors in newest-first order, including custom ones."""
+    neighbors = [color_coordinates(shade) for shade in list(recent)[:12]]
+    def separation(coords):
+        return min((math.dist(coords,other) for other in neighbors),default=1)
+    for shade in PALETTE:
+        if shade not in recent and separation(color_coordinates(shade)) >= .10:
+            return shade
+    candidates = extra_run_colors()
+    unused = (shade for shade in candidates if shade not in recent)
+    return max(unused, key=lambda shade: separation(candidates[shade]),
+               default=next(reversed(recent),PALETTE[0]))
+
+
 def assign_run_color(db, pair):
-    """Prefer unused colors, then the least recently seen by run creation time."""
     recent = {}
     for (value,) in db.execute("""
             SELECT p.value FROM created c
@@ -36,12 +72,8 @@ def assign_run_color(db, pair):
             JOIN prefs p ON p.project=c.project AND p.item=c.run AND p.kind='color'
             WHERE c.project=? AND o.source!='deleted'
             ORDER BY c.stamp DESC, c.rowid DESC""", (pair[0],)):
-        shade = json.loads(value).lower()
-        if shade in PALETTE:
-            recent.setdefault(shade, len(recent))
-            if len(recent)==len(PALETTE):
-                break
-    selected = max(PALETTE, key=lambda shade: recent.get(shade, len(PALETTE)))
+        recent.setdefault(json.loads(value).lower(), None)
+    selected = next_run_color(recent)
     db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'color',?,?)", (*pair,json.dumps(selected)))
 
 
