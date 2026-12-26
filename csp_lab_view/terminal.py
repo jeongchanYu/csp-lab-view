@@ -277,7 +277,7 @@ class Relay:
             del self.pending[:overflow]
             self.omitted += overflow
 
-    def visibility(self, visible):
+    def visibility(self, visible, redraw=False):
         if not isinstance(visible, bool):
             raise ValueError
         self.paused = not visible
@@ -292,7 +292,16 @@ class Relay:
         for offset in range(0,len(self.pending),32768):
             self.output(bytes(self.pending[offset:offset+32768]))
         self.pending.clear()
+        repaint = self.omitted and redraw and not self.channel.closed and not self.channel.eof_received
         self.omitted = 0
+        if repaint:
+            # tmux emits incremental screen updates. Request a full repaint via
+            # a temporary PTY resize, without injecting keys into the remote job.
+            rows = self.pty_size["height"]
+            self.channel.resize_pty(width=self.pty_size["width"],height=rows-1 if rows>2 else 3)
+            time.sleep(.08)  # Separate the two window-change signals for tmux.
+            if not self.channel.closed and not self.channel.eof_received:
+                self.channel.resize_pty(**self.pty_size)
 
     def process(self, data):
         op = data["op"]
@@ -324,7 +333,8 @@ class Relay:
             t.set_keepalive(20)
             self.channel = ch = t.open_session(timeout=12)
             ch.settimeout(15)
-            ch.get_pty(term="xterm-256color",**size(data))
+            self.pty_size = size(data)
+            ch.get_pty(term="xterm-256color",**self.pty_size)
             ch.invoke_shell()
             if command:
                 ch.sendall((command+"\n").encode())
@@ -332,11 +342,12 @@ class Relay:
             self.visibility(data.get("visible",True))
             self.send(type="ready")
         elif op=="visibility":
-            self.visibility(data["visible"])
+            self.visibility(data["visible"],data.get("redraw") is True)
         elif op=="input":
             self.channel.sendall(data["data"].encode())
         elif op=="resize":
-            self.channel.resize_pty(**size(data))
+            self.pty_size = size(data)
+            self.channel.resize_pty(**self.pty_size)
         elif op=="gpu" or op=="file":
             try:
                 result = dict(gpus=gpu_status(self.transport)) if op=="gpu" else self.files.request(data)

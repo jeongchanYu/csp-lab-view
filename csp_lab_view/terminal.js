@@ -349,7 +349,7 @@ function connect(p){
  const pane=make('div','pane'),screen=make('div','screen');
  const term=new Terminal({fontSize:prefs.size,fontFamily:'Consolas, "Liberation Mono", monospace',cursorBlink:true,scrollback:5000,theme:palettes[prefs.palette]});
  const fitAddon=new FitAddon.FitAddon();term.loadAddon(fitAddon);
- const s={id:p.id,name:p.name,target:p.target,state:'연결 중',pane,screen,term,fit:fitAddon,seq:0,requests:new Map()};
+ const s={id:p.id,name:p.name,target:p.target,tmux:!!p.tmux,state:'연결 중',pane,screen,term,fit:fitAddon,seq:0,requests:new Map()};
  s.reconnect=button('재접속',()=>{remove(s);connect(prefs.servers.find(x=>x.id===s.id))});
  const copy=async()=>{
   const text=term.getSelection();
@@ -440,8 +440,11 @@ function connect(p){
     s.ready=true;s.state='연결됨';render();fit(s);
     if(s===current)term.focus()
    }else if(msg.type==='truncated'){
-    term.write('\x18\x1b[0m\r\n');
-    term.writeln('[보관 한도 초과 · 이전 출력 '+msg.count.toLocaleString()+'바이트 생략]');
+    // Queue the clear between old output and the retained bytes. Keep the alternate
+    // buffer and input modes intact, including tmux mouse and paste handling.
+    term.clearSelection();
+    term.write(new TextEncoder().encode('\x18\x1b[0m\x1b[?6l\x1b[r\x1b[H\x1b[2J'),()=>term.scrollToBottom());
+    notice(s.name+' · 이전 출력 '+msg.count.toLocaleString()+'바이트 생략 · 화면 초기화');
    }else if(msg.type==='reply'){
     const request=s.requests.get(msg.id);s.requests.delete(msg.id);
     if(request){if(msg.error)request.reject(Error(msg.error));else request.resolve(msg)}
@@ -483,7 +486,7 @@ function syncOutput(s){
  const visible=workspaceVisible()&&!s.pane.hidden;
  if(!s.ready||visible===s.visible)return;
  s.visible=visible;
- send(s,'visibility',{visible})
+ send(s,'visibility',{visible,redraw:visible&&(s.tmux||s.term.buffer.active.type==='alternate')})
 }
 let wasVisible=workspaceVisible();
 function syncWorkspace(){

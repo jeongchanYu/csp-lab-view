@@ -39,7 +39,8 @@ if ssh:
         def check_channel_pty_request(self, *args):
             return True
 
-        def check_channel_window_change_request(self, *args):
+        def check_channel_window_change_request(self, channel, width, height, *args):
+            self.sizes.append((width,height))
             return True
 
         def check_channel_shell_request(self, ch):
@@ -131,8 +132,10 @@ class TerminalTest(unittest.TestCase):
                 t.add_server_key(key)
                 t.set_subsystem_handler("sftp",ssh.SFTPServer,MemoryFS)
                 auth=Echo()
+                auth.sizes=self.sizes
                 auth.allowed=self.client_key
                 t.start_server(event=threading.Event(),server=auth)
+        self.sizes=[]
         threading.Thread(target=accept,daemon=True).start()
         self.web=tls.SecureServer(("127.0.0.1",0),self.handler,self.root,"127.0.0.1")
         self.web.ssh_hosts=[self.target]
@@ -246,21 +249,23 @@ class TerminalTest(unittest.TestCase):
                 ws.recv()
             ws.settimeout(6)
         hidden("가나다")
-        send("visibility",visible=True)
+        send("visibility",visible=True,redraw=True)
         send("input",data="live")
         out=b""
         while len(out)<13:
             out+=ws.recv()
         self.assertEqual(out,"가나다live".encode())
+        self.assertEqual(self.sizes,[])
         with patch.object(terminal,"OUTPUT_LIMIT",5):
             send("visibility",visible=False)
             hidden("123456789")
-            send("visibility",visible=True)
+            send("visibility",visible=True,redraw=True)
             self.assertEqual(json.loads(ws.recv()),dict(type="truncated",count=4))
             self.assertEqual(ws.recv(),b"56789")
-            send("visibility",visible=True)
+            send("visibility",visible=True,redraw=True)
             send("input",data="next")
             self.assertEqual(ws.recv(),b"next")
+            self.assertEqual(self.sizes,[(80,23),(80,24)])
 
     def test_roundtrip(self):
         ws=self.client()
