@@ -20,8 +20,7 @@ def create(db, project, d):
     db.execute("INSERT OR REPLACE INTO latest VALUES(?,?,?,?)",(*pair,event["status"],event["time"]))
     db.execute("DELETE FROM events WHERE project=? AND run=? AND step=-1",pair)
     db.execute("INSERT INTO events(project,run,payload) VALUES(?,?,?)",(*pair,json.dumps(event)))
-    n = db.execute("SELECT count(*) FROM owners WHERE project=? AND source!='deleted'",(project,)).fetchone()[0]
-    db.execute("INSERT INTO prefs VALUES(?,'color',?,?)",(*pair,json.dumps(server.PALETTE[(n-1)%len(server.PALETTE)])))
+    server.assign_run_color(db,pair)
     server.touch(db,project)
     db.execute("UPDATE profile SET revision=revision+1 WHERE project=?",(project,))
 

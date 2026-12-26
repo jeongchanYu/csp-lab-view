@@ -21,10 +21,28 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.16.17"
+VERSION = "0.16.18"
 WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
+
+
+def assign_run_color(db, pair):
+    """Prefer unused colors, then the least recently seen by run creation time."""
+    recent = {}
+    for (value,) in db.execute("""
+            SELECT p.value FROM created c
+            JOIN owners o USING(project,run)
+            JOIN prefs p ON p.project=c.project AND p.item=c.run AND p.kind='color'
+            WHERE c.project=? AND o.source!='deleted'
+            ORDER BY c.stamp DESC, c.rowid DESC""", (pair[0],)):
+        shade = json.loads(value).lower()
+        if shade in PALETTE:
+            recent.setdefault(shade, len(recent))
+            if len(recent)==len(PALETTE):
+                break
+    selected = max(PALETTE, key=lambda shade: recent.get(shade, len(PALETTE)))
+    db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'color',?,?)", (*pair,json.dumps(selected)))
 
 
 def digest(password, salt):
@@ -75,10 +93,10 @@ def setup():
                     FROM projects""")
         db.execute("""INSERT OR IGNORE INTO created SELECT project,run,min(json_extract(payload,'$.time'))
                       FROM events WHERE step IS NULL OR step>=0 GROUP BY project,run""")
-        for i,(p,r) in enumerate(db.execute("""SELECT project,run FROM owners WHERE source!='deleted'
+        for p,r in db.execute("""SELECT project,run FROM owners WHERE source!='deleted'
                 AND NOT EXISTS (SELECT 1 FROM prefs WHERE prefs.project=owners.project
-                  AND kind='color' AND item=owners.run) ORDER BY rowid""").fetchall()):
-            db.execute("INSERT INTO prefs VALUES(?,'color',?,?)", (p,r,json.dumps(PALETTE[i%len(PALETTE)])))
+                  AND kind='color' AND item=owners.run) ORDER BY rowid""").fetchall():
+            assign_run_color(db,(p,r))
         if "token" in [r[1] for r in db.execute("PRAGMA table_info(settings)")]:
             db.execute("CREATE TABLE password_settings(salt BLOB, verifier BLOB)")
             db.execute("INSERT INTO password_settings SELECT salt,verifier FROM settings")
@@ -919,9 +937,7 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute("INSERT OR REPLACE INTO code_files VALUES(?,?,?)", (*pair,json.dumps(files,ensure_ascii=False)))
                 db.execute("INSERT OR REPLACE INTO owners VALUES(?,?,?)", (*pair, source))
                 if not owner or owner[0] == "deleted":
-                    n = db.execute("SELECT count(*) FROM owners WHERE project=? AND source!='deleted'",(project,)).fetchone()[0]
-                    db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'color',?,?)",
-                               (*pair,json.dumps(PALETTE[(n-1)%len(PALETTE)])))
+                    assign_run_color(db,pair)
                 if start:
                     db.execute("DELETE FROM param_edits WHERE project=? AND run=?",pair)
                 else:

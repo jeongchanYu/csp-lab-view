@@ -108,6 +108,32 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(len(self.files()["files"]),2)
         self.assertDenied(409,lambda:change("fileMove",source="readme.txt",target="../out"))
 
+    def test_project_run_colors(self):
+        from csp_lab_view.server import PALETTE
+        self.seed()
+        def colors(project="p"):
+            return {json.loads(i)[0]:v for k,i,v in self.get("prefs?project="+project) if k=="color"}
+        def create(run,project="p"):
+            self.post("manage",**dict(self.pair,project=project,run=run),action="createRun")
+        create("second")
+        self.act("duplicate",target="p",newName="third",metrics=True,params=False,files=False)
+        self.assertEqual(colors(),dict(baseline=PALETTE[0],second=PALETTE[1],third=PALETTE[2]))
+        self.post("delete",**dict(self.pair,run="second"))
+        self.post("log",**dict(self.pair,run="fourth"),source="training",start=True,step=0,metrics={"loss":2})
+        self.assertEqual(colors()["fourth"],PALETTE[1])
+        for i in range(3,10):
+            create(str(i))
+        self.assertEqual(set(colors().values()),set(PALETTE))
+        create("repeat")
+        self.assertEqual(colors()["repeat"],PALETTE[0])
+        create("next")
+        self.assertEqual(colors()["next"],PALETTE[2])
+        create("independent","dest")
+        self.assertEqual(colors("dest")["independent"],PALETTE[0])
+        self.post("preference",**self.pair,kind="color",value="#ABCDEF")
+        self.post("log",**self.pair,source="training",start=True,step=0,metrics={"loss":5})
+        self.assertEqual(colors()["baseline"],"#ABCDEF")
+
     def test_presets(self):
         self.seed()
         def presets(action,kind="preset",project="p",**fields):

@@ -193,7 +193,7 @@ def trash_action(db,d,ip):
 
 
 def transfer(db,pair,d,ip):
-    from .server import name,touch
+    from .server import assign_run_color,name,touch
     p,r=pair
     dst=name(d["target"])
     if d["action"]=="move":
@@ -215,6 +215,7 @@ def transfer(db,pair,d,ip):
         now=int(time.time()*1000)
         db.execute("INSERT INTO owners VALUES(?,?,?)",(*new,"ui:"+secrets.token_hex(16)))
         db.execute("INSERT INTO created VALUES(?,?,?)",(*new,now))
+        assign_run_color(db,new)
         db.execute("INSERT INTO latest VALUES(?,?,'finished',?)",(*new,now))
         if d["metrics"]:
             for step,raw in db.execute("SELECT step,payload FROM events WHERE project=? AND run=? AND step>=0 ORDER BY id",pair):
