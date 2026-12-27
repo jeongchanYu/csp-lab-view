@@ -506,10 +506,22 @@ function savePref(kind,item,value,run){
  let payload={kind,item,value,project,...(run?identity(run):{})};serial++;
  saving=saving.then(()=>api('preference',payload)).catch(e=>alert('설정 저장 실패 · '+e.message)).finally(()=>serial++)
 }
+async function importLocalPins(p){
+ const key='runs:'+p,old=JSON.parse(localStorage[key]||'{}');
+ const ids=Object.keys(old).filter(id=>old[id]?.pin!==undefined);
+ if(!ids.length)return;
+ const pins=ids.filter(id=>old[id].pin===true).map(id=>JSON.parse(id));
+ for(let i=0;i<pins.length;i+=500)await api('import-pins',{project:p,runs:pins.slice(i,i+500)});
+ const latest=JSON.parse(localStorage[key]||'{}');
+ for(const id of ids)if(latest[id])delete latest[id].pin;
+ localStorage[key]=JSON.stringify(latest)
+}
 async function readPrefs(v,redraw=true){
  let s=serial;await saving;if(v!==version)return;
+ if(!redraw)await importLocalPins(project);
+ if(v!==version)return;
  let rows=await api('prefs?project='+encodeURIComponent(project));if(v!==version||serial!==s)return;
- let next=new Map(rows.map(([k,i,val])=>[k+':'+((k==='color'||k==='overlay'||k==='detail'||k==='metadata')?JSON.stringify(JSON.parse(i)):i),val]));
+ let next=new Map(rows.map(([k,i,val])=>[k+':'+((k==='pin'||k==='color'||k==='overlay'||k==='detail'||k==='metadata')?JSON.stringify(JSON.parse(i)):i),val]));
  let changed=next.size!==prefs.size||[...next].some(([k,v])=>JSON.stringify(prefs.get(k))!==JSON.stringify(v));
  if(!changed)return;
 
@@ -665,7 +677,7 @@ function list(){
  const saved=localState(),eyes=tabVisibility(saved);
  fields=[...new Set([...Object.keys(labels),...[...runs.values()].flatMap(r=>Object.keys(r.params).map(k=>'p:'+k))])];
  let q=$('query').value.trim().toLowerCase(),keys=[...new Set([...orderKeys,...fields])].filter(k=>fields.includes(k)&&(k==='name'||shown.includes(k)));
- visible=[...runs.values()].filter(r=>{r.state=state(r);r.active=chartVisible(r,eyes[r.id]);r.pin=!!saved[r.id]?.pin;r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
+ visible=[...runs.values()].filter(r=>{r.state=state(r);r.active=chartVisible(r,eyes[r.id]);r.pin=pref('pin',r.id,false);r.color=pref('color',r.id,r.color);return [...filters].every(([k,f])=>match(val(r,k),f))&&(!q||fields.some(k=>String(val(r,k)).toLowerCase().includes(q)))});
  if(sortKey)visible.sort((a,b)=>{let x=sortKey==='created'?a.created:val(a,sortKey),y=sortKey==='created'?b.created:val(b,sortKey);return direction*(Number.isFinite(+x)&&Number.isFinite(+y)?x-y:String(x).localeCompare(String(y),'ko',{numeric:true}))});
  visible.sort((a,b)=>Number(b.pin)-Number(a.pin));
  let limit=+$('limit').value,total=Math.max(1,Math.ceil(visible.length/limit));pageIndex=Math.min(pageIndex,total-1);let start=pageIndex*limit;
@@ -674,7 +686,7 @@ function list(){
  let pageRows=visible.slice(start,start+limit),pageSet=new Set(pageRows);for(let r of runs.values())if(!pageSet.has(r))r.checked=false;
  let n=pageRows.filter(r=>r.checked).length;$('chosen').textContent=n+' / '+pageRows.length;$('count').textContent=runs.size;
  $('chips').innerHTML=[...filters].map(([k,[o,b]],j)=>'<button class="tiny" onclick="dropFilter('+j+')">'+esc(label(k)+' '+o+' '+b)+' ×</button>').join('');
- $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;window.list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+',this)"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td data-column="'+esc(k)+'" class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='name'&&runMeta(r).locked?'<span class="runLock" role="img" aria-label="잠긴 런" title="잠긴 런">'+icon('locked')+'</span> ':'')+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
+ $('runs').innerHTML='<table><colgroup>'+'<col>'.repeat(4+keys.length)+'</colgroup><thead><tr><th><input type="checkbox" id="all" title="현재 페이지 전체 선택"></th><th></th><th></th><th></th>'+keys.map(k=>'<th><div class="row"><span draggable="true" onclick="sortBy('+fields.indexOf(k)+')">'+esc(label(k))+(sortKey===k?(direction>0?' ↑':' ↓'):'')+'</span><button title="'+esc(label(k))+' 필터" class="icon '+(filters.has(k)?'on':'')+'" onclick="filterBy('+fields.indexOf(k)+')">'+icon('filter')+'</button></div><i class="colGrip" title="열 너비 조절 · 두 번 클릭하여 복원"></i></th>').join('')+'</tr></thead><tbody>'+pageRows.map((r,j)=>{let i=j+start;return '<tr><td><input type="checkbox" aria-label="'+esc(r.name)+' 선택" '+(r.checked?'checked':'')+' onchange="visible['+i+'].checked=this.checked;window.list()"></td><td><button class="icon pin '+(r.pin?'on':'')+'" title="상단 고정 전환 · 프로젝트 전체 공유" onclick="pinRun('+i+')">'+icon('pin')+'</button></td><td><button class="icon" title="'+(r.active?'숨기기':'표시')+'" onclick="toggle('+i+')">'+icon(r.active?'eye':'blind')+'</button></td><td><button class="icon" title="그래프 색상" onclick="paintRun('+i+',this)"><span style="background:'+r.color+';width:15px;height:15px;border-radius:50%"></span></button></td>'+keys.map(k=>'<td data-column="'+esc(k)+'" class="'+(r.active?'':'dim')+'" title="'+esc(val(r,k))+'"><a href="'+esc(routeURL(project,r.id))+'">'+(k==='name'&&runMeta(r).locked?'<span class="runLock" role="img" aria-label="잠긴 런" title="잠긴 런">'+icon('locked')+'</span> ':'')+(k==='state'?'<span title="'+r.state+'" class="'+(r.state==='실행 중'?'spin':r.state==='완료'?'state':'state warn')+'">'+({'완료':'✓','실패':'!','중단':'■'}[r.state]||'')+'</span>':'')+esc(val(r,k))+'</a></td>').join('')+'</tr>'}).join('')+'</tbody></table>'+(visible.length?'':'<p class="mut" style="padding:18px 0">표시할 실행이 없습니다.</p>');let from;[...$('runs').querySelectorAll('th')].slice(4).forEach((th,i)=>{
 th.ondragstart=e=>{from=i;e.dataTransfer.setData('text/plain',keys[i]);resizing=true};th.ondragend=()=>resizing=false;
  th.ondragover=e=>e.preventDefault();th.ondrop=e=>{e.preventDefault();resizing=false;if(from==null)return;keys.splice(i,0,keys.splice(from,1)[0]);orderKeys=keys;localStorage.keys6=JSON.stringify(keys);list()}
  }); $('all').checked=n>0&&n===pageRows.length;$('all').indeterminate=n>0&&n<pageRows.length;$('all').onchange=e=>{pageRows.forEach(r=>r.checked=e.target.checked);list()};setWidths(keys)
@@ -805,9 +817,8 @@ function setVisibility(rows,active){
  localStorage['runs:'+project]=JSON.stringify(saved)
 }
 function pinRun(i){
- const r=visible[i],saved=localState();
- (saved[r.id]??={}).pin=!r.pin;
- localStorage['runs:'+project]=JSON.stringify(saved);pageIndex=0;list()
+ const r=visible[i];
+ savePref('pin',r.id,!r.pin,r);pageIndex=0;list()
 }
 $('limit').value=localStorage.limit||'25';$('limit').onchange=e=>{localStorage.limit=e.target.value;pageIndex=0;list()};
 $('prev').onclick=()=>{pageIndex--;list()};$('next').onclick=()=>{pageIndex++;list()};

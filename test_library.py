@@ -144,6 +144,32 @@ class LibraryTest(unittest.TestCase):
         self.post("log",**self.pair,source="training",start=True,step=0,metrics={"loss":5})
         self.assertEqual(colors()["baseline"],"#ABCDEF")
 
+    def test_shared_pins(self):
+        self.seed()
+        def pins(project="p"):
+            return {tuple(json.loads(i)):v for k,i,v in self.get("prefs?project="+project) if k=="pin"}
+        key=("baseline","a","gpu")
+        old=dict(project="p",runs=[key,("missing","a","gpu")])
+        self.post("import-pins",**old)
+        self.assertEqual(pins(),{key:True})
+        self.post("preference",**self.pair,kind="pin",value=False)
+        self.post("import-pins",**old)
+        self.assertEqual(pins(),{key:False})
+        self.assertDenied(400,lambda:self.post("preference",**self.pair,kind="pin",value="false"))
+        self.post("preference",**self.pair,kind="pin",value=True)
+        self.post("manage",**self.pair,action="renameRun",newName="renamed")
+        self.pair["run"]="renamed"
+        expected={("renamed","a","gpu"):True}
+        self.assertEqual(pins(),expected)
+        self.act("move",target="dest")
+        self.pair["project"]="dest"
+        self.assertEqual(pins(),{})
+        self.assertEqual(pins("dest"),expected)
+        self.post("delete",**self.pair)
+        self.assertEqual(pins("dest"),{})
+        self.restore()
+        self.assertEqual(pins("dest"),expected)
+
     def test_presets(self):
         self.seed()
         def presets(action,kind="preset",project="p",**fields):

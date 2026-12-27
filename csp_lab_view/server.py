@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.16.21"
+VERSION = "0.16.22"
 WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
@@ -254,6 +254,8 @@ def preference(kind, v):
         if not isinstance(v,dict) or len(v)>256:
             raise ValueError
         return {name(k):color(c) for k,c in v.items()}
+    if kind == "pin" and isinstance(v,bool):
+        return v
     if kind == "color":
         return color(v)
     if kind == "order" and isinstance(v, list):
@@ -417,7 +419,7 @@ def rename(db, p, d):
                 db.execute(f"UPDATE {table} SET run=? WHERE project=? AND run=?",(b,p,a))
             db.execute("""UPDATE events SET run=?,payload=json_set(payload,'$.run',?,'$.user',?,'$.host',?)
                           WHERE project=? AND run=?""",(b,*new,p,a))
-            db.execute("UPDATE prefs SET item=? WHERE project=? AND item=? AND kind IN ('overlay','color','detail')",(b,p,a))
+            db.execute(f"UPDATE prefs SET item=? WHERE project=? AND item=? AND {library.RUN_PREFS}",(b,p,a))
             for kind, item, value in db.execute(
                     "SELECT kind,item,value FROM prefs WHERE project=? AND kind IN ('dashboard','detail','preset','runPreset')",
                     (p,)).fetchall():
@@ -813,11 +815,24 @@ class Handler(BaseHTTPRequestHandler):
             library.log(db,pair,ip,"파일 업로드 · "+", ".join(list(additions)[:10]))
             db.commit()
             return self.reply({})
-        if post and path in ("/api/manage","/api/preference","/api/delete","/api/presets"):
+        if post and path in ("/api/manage","/api/preference","/api/delete","/api/presets","/api/import-pins"):
             project = name(d["project"])
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
                 return self.reply({},404)
+            if path == "/api/import-pins":
+                batch=d["runs"]
+                if not isinstance(batch,list) or not 1<=len(batch)<=500:
+                    raise ValueError
+                for entry in batch:
+                    if not isinstance(entry,list) or len(entry)!=3:
+                        raise ValueError
+                    pair=(project,json.dumps([name(k) for k in entry]))
+                    if library.exists(db,pair):
+                        # An explicit unpin is stored as false and wins over old browsers.
+                        db.execute("INSERT OR IGNORE INTO prefs VALUES(?,'pin',?,'true')",pair)
+                db.commit()
+                return self.reply({})
             if path == "/api/presets":
                 result=presets(db,project,d)
                 db.commit()
@@ -872,7 +887,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
             elif path == "/api/preference":
                 kind = d["kind"]
-                item = name(d["item"]) if kind not in ("color","overlay","detail") else json.dumps([name(d[k]) for k in ("run","user","host")])
+                item = name(d["item"]) if kind not in ("color","overlay","detail","pin") else json.dumps([name(d[k]) for k in ("run","user","host")])
+                if kind=="pin" and not library.exists(db,(project,item)):
+                    return self.reply({},404)
                 val = preference(kind,d["value"])
                 db.execute("INSERT OR REPLACE INTO prefs VALUES(?,?,?,?)",(project,kind,item,json.dumps(val)))
             else:
@@ -886,7 +903,7 @@ class Handler(BaseHTTPRequestHandler):
                     history.detach(db,*pair)
                     db.execute("DELETE FROM events WHERE project=? AND run=?", pair)
                     db.execute("DELETE FROM code_files WHERE project=? AND run=?",pair)
-                    db.execute("DELETE FROM prefs WHERE project=? AND kind IN ('color','overlay','detail') AND item=?",pair)
+                    db.execute(f"DELETE FROM prefs WHERE project=? AND {library.RUN_PREFS} AND item=?",pair)
                     db.execute("DELETE FROM created WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM param_edits WHERE project=? AND run=?",pair)
                     db.execute("DELETE FROM latest WHERE project=? AND run=?",pair)

@@ -71,7 +71,7 @@ def recycle(db,pair,kind,label,data):
 
 
 RUN_TABLES=("created","latest","param_edits","code_files","run_meta")
-RUN_PREFS="kind IN ('color','overlay','detail')"
+RUN_PREFS="kind IN ('color','overlay','detail','pin')"
 
 
 def snapshot(db,pair):
