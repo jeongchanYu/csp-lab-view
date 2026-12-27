@@ -149,7 +149,7 @@ class LibraryTest(unittest.TestCase):
         def presets(action,kind="preset",project="p",**fields):
             return self.post("presets",project=project,kind=kind,action=action,**fields)
         view=dict(axis=1,smoothing=20,sync=False,hoverValues="source")
-        value=dict(items=[dict(id="first",type="max",metrics=["loss"],x=0,y=0,w=20,h=10)],known=["loss"],view=view)
+        value=dict(items=[dict(id="first",type="max",order="raw-desc",metrics=["loss"],x=0,y=0,w=20,h=10)],known=["loss"],view=view)
         presets("save",name="Test",value=value)
         self.assertDenied(409,lambda:presets("save",name="Test",value=value))
         self.assertEqual(presets("list"),["Test"])
@@ -157,6 +157,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(presets("list",project="dest"),[])
         presets("rename",name="Test",next="New")
         self.assertEqual(presets("load",name="New")["view"],view)
+        self.assertEqual(presets("load",name="New")["items"][0]["order"],"raw-desc")
         presets("delete",name="New")
         self.assertEqual(presets("list"),[])
 

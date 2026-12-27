@@ -244,3 +244,15 @@ console.log('Right-click drag cancellation passed');
  assert.deepEqual([chart.x,chart.y,peer.x,peer.y],[null,null,1,2]);
  console.log('Per-axis and full reset passed');
 }
+
+{
+ const sorted=vm.runInNewContext(html.slice(html.indexOf('function extreme('),html.indexOf('function extremaMenu('))+';sortedExtrema');
+ const rows=[{r:{name:'run10'},line:[{raw:0,epoch:1},{raw:5,epoch:2}]},
+             {r:{name:'run2'},line:[{raw:10,epoch:0},{raw:-2,epoch:3}]}];
+ for(const [high,order,first] of [[true,'raw-desc','run2'],[false,'raw-desc','run10'],
+   [false,'raw-asc','run2'],[true,'epoch-asc','run2'],[false,'epoch-desc','run2'],
+   [true,'name-asc','run2'],[true,'name-desc','run10'],[true,undefined,'run10']]){
+  assert.equal(sorted(rows,high,order)[0].r.name,first)
+ }
+ console.log('Independent extrema sorting passed');
+}

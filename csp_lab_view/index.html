@@ -66,7 +66,10 @@ aside .search{flex:1;min-width:70px;margin:0}aside .search input{width:100%}asid
 .snippet pre,#guide pre{background:#181d2a;color:#edf1ff;line-height:1.6;white-space:pre;overflow:auto;padding:46px 16px 16px;max-height:62vh;border-radius:9px}
 .snippet .kw{color:#e3a3ff}.snippet .comment{color:#98a8b8}.snippet .str{color:#aae4b1}.snippet .num{color:#fdc781}.snippet .fn{color:#81caff}
 @media(max-width:760px){.fileLayout{display:block}.fileLayout nav{max-height:180px}header{gap:4px}header button{padding:0 6px}}
-@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize,.board .full button[title="위젯 닫기"]{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}
+@media(max-width:720px){#runs{max-height:31vh}#project{max-width:35vw}.board{min-width:630px}}.board .full{inset:3vh 3vw;grid-area:auto!important;z-index:100}.board .full .resize,.board .full button[title="위젯 닫기"]{display:none}#runs th span[draggable]{user-select:none}#runs td:has(a){padding:0}#runs td a{padding:10px 6px}.board .widget .entries{flex:1}
+.board .widget .sortExtrema{flex:none;gap:4px;height:26px;padding:0 6px;background:var(--soft);color:var(--a);border:1px solid var(--line)}
+.board .widget .sortExtrema:hover{border-color:currentColor}
+.board .card .grip{display:flex}.board .card .grip svg{width:14px}#axes .rangeGrid input{width:100%}
 #runs td:nth-child(n+2):nth-child(-n+4){padding:0;text-align:center}
 #runs td .icon{width:22px;height:26px;padding:0;margin:auto}
 #runs .pin.on svg{fill:currentColor}#runs .pin.on{color:var(--a);background:transparent}
@@ -1059,6 +1062,26 @@ function reset(c,axis=null){
  }
 }
 function extreme(data,high){return data.reduce((best,p)=>(high?p.raw>best.raw:p.raw<best.raw)?p:best)}
+function sortedExtrema(series,high,order){
+ const rows=series.map(({r,line})=>({r,p:extreme(line,high)}));
+ if(!order)return rows;
+ const [key,direction]=order.split('-'),sign=direction==='asc'?1:-1;
+ return rows.sort((a,b)=>sign*(key==='name'
+  ?a.r.name.localeCompare(b.r.name,'ko',{numeric:true})
+  :a.p[key]-b.p[key]))
+}
+function extremaMenu(button,board,spec){
+ const name=board.run?'지표 이름':'런 이름';
+ const choices=[['','기본 순서'],['raw-desc','값 높은 순'],['raw-asc','값 낮은 순'],
+  ['epoch-asc','Epoch 오름차순'],['epoch-desc','Epoch 내림차순'],
+  ['name-asc',name+' 오름차순'],['name-desc',name+' 내림차순']];
+ showMenu(button,choices.map(([key,label])=>'<button data-sort="'+key+'">'+((spec.order||'')===key?'✓ ':'')+label+'</button>').join(''));
+ for(const option of menu.children)option.onclick=()=>{
+  hideMenu();
+  if(option.dataset.sort)spec.order=option.dataset.sort;else delete spec.order;
+  board.save()
+ }
+}
 function editor(title,html){
  $('editor').innerHTML='<div class="row"><h2 class="grow">'+esc(title)+'</h2><button class="icon" onclick="$(\'editor\').close()">'+icon('close')+'</button></div>'+html;$('editor').showModal()
 }
@@ -1409,13 +1432,20 @@ class Board{
  if(!c){
  if(s.type==='graph'){c=card(k,this,s);this.graphs.set(s.id,c)}
  else{let el=document.createElement('article');el.className='card widget';this.el.append(el);
- el.innerHTML='<div class="row"><span class="grip">'+icon('grip')+'</span><h3 class="grow" title="'+esc(k)+'">'+esc(k)+'</h3><span class="badge">'+(high?'최대':'최소')+'</span><button class="icon" title="위젯 설정">'+icon('sliders')+'</button><button class="icon" title="위젯 닫기">'+icon('close')+'</button></div><div class="entries"></div><div class="resize"></div>';c={el,k,spec:s};el.querySelector('button').onclick=()=>this.edit(s)}
+ el.innerHTML='<div class="row"><span class="grip">'+icon('grip')+'</span><h3 class="grow" title="'+esc(k)+'">'+esc(k)+'</h3><button class="badge sortExtrema" title="위젯 정렬" aria-haspopup="true">'+(high?'최대':'최소')+' ⇅</button><button class="icon" title="위젯 설정">'+icon('sliders')+'</button><button class="icon" title="위젯 닫기">'+icon('close')+'</button></div><div class="entries"></div><div class="resize"></div>';c={el,k,spec:s};
+ const sort=el.querySelector('.sortExtrema');
+ sort.onclick=()=>extremaMenu(sort,this,s);
+ el.querySelector('button.icon').onclick=()=>this.edit(s)}
  this.cards.set(s.id,c);this.wire(c)
  }
  c.series=s.metrics.flatMap((m,i)=>(groups.get(m)||[]).map(({r,line})=>({line,r:this.run?{...r,name:m,color:s.colors[m]||palette[i%10]}:r})));
  this.place(c);
  if(c.a){c.references=referenceValues(c);if(this.run)c.el.querySelector('.legend').innerHTML=c.series.map(({r})=>'<span><i style="background:'+r.color+'"></i>'+esc(r.name)+'</span>').join('');draw(c)}
- else c.el.querySelector('.entries').innerHTML=c.series.map(({r,line})=>{let p=extreme(line,high);return '<div class="entry"><div><i style="background:'+r.color+'"></i>'+esc(r.name)+'<br><small>'+esc(r.user+' / '+r.host)+'</small></div><div><b>'+fmt(p.raw)+'</b><br><small>Epoch '+p.epoch+'</small></div></div>'}).join('')||'표시할 값 없음'
+ else {
+  const arrow=s.order?(s.order.endsWith('-asc')?'↑':'↓'):'⇅';
+  c.el.querySelector('.sortExtrema').textContent=(high?'최대 ':'최소 ')+arrow;
+  c.el.querySelector('.entries').innerHTML=sortedExtrema(c.series,high,s.order).map(({r,p})=>{return '<div class="entry"><div><i style="background:'+r.color+'"></i>'+esc(r.name)+'<br><small>'+esc(r.user+' / '+r.host)+'</small></div><div><b>'+fmt(p.raw)+'</b><br><small>Epoch '+p.epoch+'</small></div></div>'}).join('')||'표시할 값 없음'
+ }
  }
  }
  get portraitKey(){return 'portraitLayout:'+JSON.stringify([project,this.kind,this.key])}
@@ -1514,6 +1544,7 @@ class Board{
  let spec;
  if(s){spec={...s,metrics,colors,type,config:next};this.state.items[this.state.items.indexOf(s)]=spec}
  else spec=this.add(type,metrics,colors,next);
+ if(type==='graph')delete spec.order;
  spec.title=$('widgetTitle').value.trim(); $('editor').close();this.save();this.cards.get(spec.id).el.scrollIntoView({block:'nearest'})
  }
 }
