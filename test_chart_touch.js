@@ -10,6 +10,7 @@ const ctx={matchMedia:()=>media,project:'one',localStorage:{getItem:k=>storage.g
  draw(){},reset(){resets++},zoom(c,x,y){result=[...x,...y]},config:()=>({})};
 vm.createContext(ctx);
 vm.runInContext(html.slice(html.indexOf('const portraitCharts='),html.indexOf('const mainBoard=new'))+';this.Board=Board',ctx);
+vm.runInContext(html.slice(html.indexOf('function wheelAxis('),html.indexOf('function panChart(')),ctx);
 vm.runInContext(html.slice(html.indexOf('function chartTouch('),html.indexOf('let lastPageWheel=')),ctx);
 ctx.raw=x=>x;
 const c={ready:true,dx:[0,100],dy:[0,100],sx:2,sy:2,ix:x=>x/2,iy:y=>100-y/2,
@@ -223,4 +224,23 @@ console.log('Right-click drag cancellation passed');
  assert.equal(panel.cursor.ratio,70/190);
  panel.clearHover();
  console.log('Hover synchronization and log conversion passed');
+}
+
+{
+ const resetChart=vm.runInNewContext(html.slice(html.indexOf('function reset(c,'),html.indexOf('function extreme('))+';reset',{draw(){}});
+ const peer={x:1,y:2},chart={x:3,y:4,board:{sync:{checked:true},graphs:[peer]}};
+ chart.board.graphs.push(chart);
+ resetChart(chart,'y');
+ assert.deepEqual([chart.x,chart.y,peer.x,peer.y],[3,null,1,2]);
+ chart.y=4;
+ resetChart(chart,'x');
+ assert.deepEqual([chart.x,chart.y,peer.x,peer.y],[null,4,null,2]);
+ chart.board.sync.checked=false;
+ peer.x=1;chart.x=3;
+ resetChart(chart,'x');
+ assert.deepEqual([chart.x,chart.y,peer.x,peer.y],[null,4,1,2]);
+ chart.x=3;
+ resetChart(chart);
+ assert.deepEqual([chart.x,chart.y,peer.x,peer.y],[null,null,1,2]);
+ console.log('Per-axis and full reset passed');
 }
