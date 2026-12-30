@@ -67,7 +67,7 @@ const y={kind:'y',value:.2},epoch={kind:'x',value:100};
 c.spec={config:{references:[y,epoch,{kind:'y',value:1,hidden:true},
  ...['min','max'].map(kind=>({kind,source,metric:'loss'}))]}};
 let saves=0;
-c.board={axis:{selectedIndex:0},save(){saves++}};
+c.board={editing:true,axis:{selectedIndex:0},save(){saves++}};
 const values=()=>Array.from(ctx.referenceValues(c),item=>item.value);
 assert.deepEqual(values(),[.2,100,1,3]);
 c.board.axis.selectedIndex=1;
@@ -75,6 +75,10 @@ points.push({metrics:{loss:4}});
 assert.deepEqual(values(),[.2,1,4]);
 c.a.style={};
 c.hits=[{ref:y,pos:100,vertical:false}];
+c.board.editing=false;
+fire('start',[90,100]);assert.equal(fire('move',[90,125]),false);fire('end');
+assert.equal(y.value,.2);assert.equal(saves,0);
+c.board.editing=true;
 fire('start',[90,100]);fire('move',[90,120]);fire('end');
 assert.equal(y.value,40);assert.equal(saves,1);
 fire('start',[90,100]);fire('move',[90,125]);fire('cancel');
@@ -255,4 +259,22 @@ console.log('Right-click drag cancellation passed');
   assert.equal(sorted(rows,high,order)[0].r.name,first)
  }
  console.log('Independent extrema sorting passed');
+}
+
+{
+ let rendered;
+ const {hoverSample,hoverValues}=vm.runInNewContext(
+  html.slice(html.indexOf('function hoverSample('),html.indexOf('function tooltip('))+';({hoverSample,hoverValues})',
+  {esc:String,tooltip:(_,x,y,html)=>{rendered=html}});
+ const pick=(epochs,epoch)=>epochs.reduce((near,e)=>{
+  const p={x:e,epoch:e};
+  return hoverSample(p,epoch,e,2.1,near,v=>v)?p:near
+ },null);
+ assert.equal(pick([1,3],2),null);
+ assert.equal(pick([0,2,4],2).epoch,2);
+ assert.equal(pick([1,3],null).epoch,3);
+ const items=Array.from({length:30},(_,i)=>({value:i,html:'['+i+']'}));
+ hoverValues({},items,'Epoch 2',50,50,.5,false);
+ assert.ok(rendered.endsWith(Array.from({length:30},(_,i)=>'['+(29-i)+']').join('')));
+ console.log('Exact epoch, elapsed-time lookup and full descending hover list passed');
 }
