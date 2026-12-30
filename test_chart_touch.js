@@ -55,6 +55,26 @@ media.matches=true;board.layout();assert.equal(board.position(items[1]).x,30);
 assert.equal(board.position(items[1]).y,0);
 console.log('Touch gestures and portrait layout passed');
 
+{
+ const positions=[{x:0,y:17,w:30,h:12},{x:30,y:20,w:30,h:15},{x:0,y:50,w:60,h:20}];
+ ctx.packWidgets(positions);
+ assert.deepEqual(positions.map(p=>p.y),[0,0,15]);
+ ctx.packWidgets(positions,30,13);
+ assert.deepEqual(positions.map(p=>[p.x,p.y,p.w,p.h]),[[0,0,30,13],[30,0,30,13],[0,13,30,13]]);
+ ctx.packWidgets(positions,60);
+ assert.deepEqual(positions.map(p=>p.y),[0,13,26]);
+ const first=board.position(items[1]);
+ board.commitLayout=()=>{};
+ board.moveTop({spec:items[1]});
+ assert.equal(first.x,30);
+ board.editing=true;
+ board.moveTop({spec:items[1],el:{scrollIntoView(){}}});
+ assert.equal(first.x,0);
+ assert.equal(board.position(items[0]).y,17);
+ assert.equal(items[1].x,30);
+ console.log('Compact, resize, lock and move-to-top passed');
+}
+
 // Reference lines share the same canvas and touch gestures on both boards.
 ctx.runs=new Map();
 ctx.config=c=>c.spec.config;
