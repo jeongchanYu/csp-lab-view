@@ -54,7 +54,7 @@ header{gap:7px;flex-wrap:wrap;height:auto;min-height:66px;padding:10px 18px}head
 aside .search{flex:1;min-width:70px;margin:0}aside .search input{width:100%}aside h2{white-space:nowrap}#pages{margin-top:auto;padding-top:8px}#pages button,#pages select{height:30px;font-size:calc(12px * var(--font,1))}
 #runs a{display:block;overflow:hidden;text-overflow:ellipsis;padding-block:7px}#runs td{padding:2px 4px}#runs th{padding-inline:5px}#runs span[draggable]{cursor:grab}
 .boardWrap{overflow:auto}.board{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));grid-auto-rows:20px;min-width:630px;padding-bottom:80px}
-.board:empty{display:none}.movingGrid{background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:calc(100% / 60) 20px;padding-bottom:380px}
+.board:empty{display:none}.widgetScroll{overflow-anchor:none;scroll-behavior:auto}.movingGrid{background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:calc(100% / 60) 20px;padding-bottom:380px}
 .board>.card:not(.full){height:auto;min-height:0;min-width:0;margin:5px;padding:11px}.card.dragging{z-index:4;opacity:.87;outline:2px solid var(--a)}
 .board .card>.row{flex-wrap:nowrap!important;cursor:grab;touch-action:none}.board .icon{width:26px;height:28px;flex:none}.board h3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board .legend{display:flex;gap:12px;overflow:auto;flex-shrink:0;font-size:calc(12px * var(--font,1))}.legend span{white-space:nowrap}.legend i{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%}
@@ -1369,6 +1369,13 @@ async function presetMenu(board){
  };
  await refreshList()
 }
+function edgeScrollSpeed(y,top,bottom){
+ const band=Math.min(76,(bottom-top)/4);
+ if(band<=0)return 0;
+ const depth=Math.min(1,1-Math.min(y-top,bottom-y)/band);
+ if(depth<=0)return 0;
+ return (y<(top+bottom)/2?-1:1)*(80+720*depth*depth)
+}
 // Preserve horizontal placement unless a new uniform width is requested.
 function packWidgets(items,width=0,height=0){
  const floor=Array(60).fill(0);
@@ -1598,22 +1605,59 @@ class Board{
  if(e.button||e.target.closest('button')||el.classList.contains('full'))return;
  if(!this.editing)return;
  e.preventDefault();handle.setPointerCapture(e.pointerId);resizing=true;
- let mobile=this.mobile,s=this.position(spec),initial={...s},unit=this.el.clientWidth/60,scroll=this.el.parentNode,top=scroll.scrollTop,left=scroll.scrollLeft;
+ const mobile=this.mobile,s=this.position(spec),initial={...s},unit=this.el.clientWidth/60;
+ const scroller=this.el.closest('#runBoardArea,.boardMax')||document.scrollingElement;
+ const top=scroller.scrollTop,left=this.el.parentElement.scrollLeft,origin=this.el.getBoundingClientRect();
+ // Bound scrolling to the original board so moving the last card cannot grow it forever.
+ const boardEnd=origin.bottom+top;
+ let pointer=e,frame=0,lastTime=0;
+ scroller.classList.add('widgetScroll');
  this.el.classList.add('movingGrid');el.classList.add('dragging');
+ const place=()=>{
+  const rect=this.el.getBoundingClientRect();
+  const dx=Math.round((pointer.clientX-e.clientX+origin.left-rect.left)/unit);
+  const dy=Math.round((pointer.clientY-e.clientY+origin.top-rect.top)/20);
+  if(handle===bar){s.x=Math.min(60-s.w,Math.max(0,initial.x+dx));s.y=Math.max(0,initial.y+dy)}
+  else{s.w=Math.min(60-s.x,Math.max(mobile?Math.min(30,Math.ceil(140/unit)):Math.ceil((c.a?265:205)/unit),initial.w+dx));s.h=Math.min(200,Math.max(c.a?10:6,initial.h+dy))}
+  this.place(c)
+ };
+ const autoScroll=now=>{
+  frame=0;
+  if(!el.isConnected||!this.editing||mobile!==this.mobile||!handle.hasPointerCapture(e.pointerId))return;
+  const view=window.visualViewport;
+  let start=view?.offsetTop||0,end=start+(view?.height||innerHeight);
+  if(scroller!==document.scrollingElement){
+   const bounds=scroller.getBoundingClientRect();
+   start=Math.max(start,bounds.top);end=Math.min(end,bounds.bottom)
+  }
+  const speed=edgeScrollSpeed(pointer.clientY,start,end);
+  const elapsed=lastTime?Math.min(40,now-lastTime):16;
+  lastTime=now;
+  if(!speed)return;
+  const before=scroller.scrollTop;
+  const limit=speed>0?boardEnd-end+76:Math.max(0,origin.top+top-start-76);
+  if(speed>0?before>=limit:before<=limit)return;
+  const next=before+speed*elapsed/1000;
+  scroller.scrollTop=speed>0?Math.min(next,limit):Math.max(next,limit);
+  if(scroller.scrollTop===before)return;
+  place();
+  frame=requestAnimationFrame(autoScroll)
+ };
  handle.onpointermove=v=>{
- let dx=Math.round((v.clientX-e.clientX+scroll.scrollLeft-left)/unit),dy=Math.round((v.clientY-e.clientY+scroll.scrollTop-top)/20);
- if(handle===bar){s.x=Math.min(60-s.w,Math.max(0,initial.x+dx));s.y=Math.max(0,initial.y+dy)}
- else{s.w=Math.min(60-s.x,Math.max(mobile?Math.min(30,Math.ceil(140/unit)):Math.ceil((c.a?265:205)/unit),initial.w+dx));s.h=Math.min(200,Math.max(c.a?10:6,initial.h+dy))}
- this.place(c)
+  if(v.pointerId!==e.pointerId)return;
+  pointer=v;place();
+  if(handle===bar&&!frame)frame=requestAnimationFrame(autoScroll)
  };
  const cleanup=()=>{
+  cancelAnimationFrame(frame);
+  scroller.classList.remove('widgetScroll');
   handle.onpointercancel=handle.onpointermove=handle.onlostpointercapture=null;
   resizing=false;this.el.classList.remove('movingGrid');el.classList.remove('dragging')
  };
  handle.onpointercancel=()=>{
   cleanup();
   Object.assign(s,initial);this.place(c);
-  scroll.scrollTop=top;scroll.scrollLeft=left
+  scroller.scrollTop=top;this.el.parentElement.scrollLeft=left
  };
  onCancel(e,handle.onpointercancel);
  handle.onlostpointercapture=()=>{
@@ -1677,7 +1721,7 @@ portraitCharts.addEventListener('change',()=>{
   board.defaultLock();board.layout();for(let c of board.cards.values())board.place(c)
  }
 });
-$('help').onclick=()=>editor('차트 조작 방법','<p>Epoch 모드에서는 해당 Epoch에 기록된 값만 높은 순으로 표시합니다. 목록이 길면 클릭하거나 모바일에서 길게 누른 뒤 손을 떼면 전체 목록이 열립니다. 세로 점선은 같은 X축 위치에 항상 표시됩니다. 값 표시에서 모든 그래프, 가리킨 그래프만, 끄기를 선택하세요. 마우스를 위아래로 움직이면 다른 그래프의 값 상자도 함께 이동합니다.<br>그래프 안에서 휠로 스크롤<br>스크롤을 멈춘 뒤 커서를 축으로 옮겨 확대·축소하세요.<br>축을 잡고 드래그하면 ↔는 X축만, ↕는 Y축만 이동합니다.<br>휠 ↑ 해당 축 확대 · 휠 ↓ 축소<br>Shift + 휠로 좌우 이동<br>Ctrl + 휠로 상하 이동<br>Ctrl + 드래그로 자유 이동<br>드래그로 영역 확대 · 축을 더블 클릭하면 해당 축만 초기화<br>그래프 본문을 더블 클릭하면 두 축 모두 초기화<br>수평이나 수직으로 끌면 해당 축만 확대합니다.<br>드래그 중 우클릭하면 확대 선택, 그래프·기준선 이동, 위젯 이동 및 크기 조절이 취소됩니다.</p><p>터치 화면에서는 한 손가락으로 스크롤하고 길게 눌러 값을 확인합니다. 모바일에서는 배치 잠금을 해제하면 위젯을 옮기고 크기를 조절할 수 있습니다. 제목 옆 ↑ 버튼으로 맨 위에 보내거나 전체 배치에서 크기와 상단 정렬을 설정하세요. 세로 화면의 1열 복원은 위젯과 축 설정을 유지합니다. 두 손가락으로 이동하거나 가로·세로·대각선으로 벌리고 모아 X축·Y축·양축을 확대하거나 축소합니다. 축을 두 번 탭하면 해당 축만, 그래프 본문을 두 번 탭하면 두 축 모두 초기화됩니다.</p><p>위젯 설정에서 기준선을 추가하세요. 잠금을 해제한 고정선은 끌어서 옮길 수 있습니다. 런 최댓값·최솟값은 전체 기록을 따라갑니다. Epoch 기준선은 경과 시간 모드에서 숨겨집니다.</p><p>제목을 끌어 이동하고 오른쪽 아래 모서리로 크기를 바꿉니다. 겹친 위젯은 아래로 이동합니다. 초기화하면 추가한 위젯과 차트 설정이 사라집니다.</p>');
+$('help').onclick=()=>editor('차트 조작 방법','<p>Epoch 모드에서는 해당 Epoch에 기록된 값만 높은 순으로 표시합니다. 목록이 길면 클릭하거나 모바일에서 길게 누른 뒤 손을 떼면 전체 목록이 열립니다. 세로 점선은 같은 X축 위치에 항상 표시됩니다. 값 표시에서 모든 그래프, 가리킨 그래프만, 끄기를 선택하세요. 마우스를 위아래로 움직이면 다른 그래프의 값 상자도 함께 이동합니다.<br>그래프 안에서 휠로 스크롤<br>스크롤을 멈춘 뒤 커서를 축으로 옮겨 확대·축소하세요.<br>축을 잡고 드래그하면 ↔는 X축만, ↕는 Y축만 이동합니다.<br>휠 ↑ 해당 축 확대 · 휠 ↓ 축소<br>Shift + 휠로 좌우 이동<br>Ctrl + 휠로 상하 이동<br>Ctrl + 드래그로 자유 이동<br>드래그로 영역 확대 · 축을 더블 클릭하면 해당 축만 초기화<br>그래프 본문을 더블 클릭하면 두 축 모두 초기화<br>수평이나 수직으로 끌면 해당 축만 확대합니다.<br>드래그 중 우클릭하면 확대 선택, 그래프·기준선 이동, 위젯 이동 및 크기 조절이 취소됩니다.</p><p>터치 화면에서는 한 손가락으로 스크롤하고 길게 눌러 값을 확인합니다. 모바일에서는 배치 잠금을 해제하면 위젯을 옮기고 크기를 조절할 수 있습니다. 제목을 잡고 화면 위아래 가장자리에서 기다리면 자동으로 스크롤됩니다. 제목 옆 ↑ 버튼으로 맨 위에 보내거나 전체 배치에서 크기와 상단 정렬을 설정하세요. 세로 화면의 1열 복원은 위젯과 축 설정을 유지합니다. 두 손가락으로 이동하거나 가로·세로·대각선으로 벌리고 모아 X축·Y축·양축을 확대하거나 축소합니다. 축을 두 번 탭하면 해당 축만, 그래프 본문을 두 번 탭하면 두 축 모두 초기화됩니다.</p><p>위젯 설정에서 기준선을 추가하세요. 잠금을 해제한 고정선은 끌어서 옮길 수 있습니다. 런 최댓값·최솟값은 전체 기록을 따라갑니다. Epoch 기준선은 경과 시간 모드에서 숨겨집니다.</p><p>제목을 끌어 이동하고 오른쪽 아래 모서리로 크기를 바꿉니다. 겹친 위젯은 아래로 이동합니다. 초기화하면 추가한 위젯과 차트 설정이 사라집니다.</p>');
 
 function download(c,button){
  showMenu(button,'<button id="png">'+icon('chart')+'PNG 이미지</button><button id="csv">'+icon('bars')+'CSV 데이터</button>');
