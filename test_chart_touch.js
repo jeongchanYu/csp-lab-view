@@ -307,3 +307,29 @@ console.log('Right-click drag cancellation passed');
  assert.ok(rendered.endsWith(Array.from({length:30},(_,i)=>'['+(29-i)+']').join('')));
  console.log('Exact epoch, elapsed-time lookup and full descending hover list passed');
 }
+
+// The visibility filter must not mutate the saved desktop or portrait layout.
+{
+ const items=['a','b','c','d'].map((id,i)=>({id,type:['graph','min','max','graph'][i],
+  metrics:i===3?['a','b']:[id],x:0,y:20*i,w:60,h:12}));
+ const groups=new Map([['b',[{line:[{raw:0}]}]]]);
+ const shown=ctx.widgetsWithData(items,groups,true);
+ assert.deepEqual(shown,[items[1],items[3]]);
+ assert.equal(ctx.widgetsWithData(items,groups,false),items);
+ assert.equal(ctx.widgetsWithData(items,new Map(),true).length,0);
+ const original=JSON.stringify(items);
+ for(const portrait of [false,true]){
+  media.matches=portrait;
+  const panel=Object.assign(Object.create(ctx.Board.prototype),{state:{items},kind:'dashboard',key:'hide'});
+  panel.layout();
+  const before=items.map(s=>panel.position(s).y);
+  panel.layout(shown);
+  assert.equal(panel.position(items[1]).y,0);
+  assert.equal(panel.position(items[3]).y,panel.position(items[1]).h);
+  assert.equal(panel.positions().length,2);
+  panel.layout(items);
+  assert.deepEqual(items.map(s=>panel.position(s).y),before);
+  assert.equal(JSON.stringify(items),original);
+ }
+ console.log('Empty widget filtering and saved layout restoration passed');
+}
