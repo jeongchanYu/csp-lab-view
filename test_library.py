@@ -184,7 +184,12 @@ class LibraryTest(unittest.TestCase):
         presets("rename",name="Test",next="New")
         self.assertEqual(presets("load",name="New")["view"],view)
         self.assertEqual(presets("load",name="New")["items"][0]["order"],"raw-desc")
+        updated=dict(value,view=dict(view,smoothing=55))
+        presets("save",name="New",value=updated,overwrite=True)
+        self.assertEqual(presets("load",name="New")["view"],updated["view"])
+        self.assertEqual(presets("list"),["New"])
         presets("delete",name="New")
+        self.assertDenied(409,lambda:presets("save",name="New",value=value,overwrite=True))
         self.assertEqual(presets("list"),[])
 
     def test_batch_lock(self):

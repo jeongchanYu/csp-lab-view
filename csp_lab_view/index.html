@@ -205,6 +205,7 @@ body:has(.boardMax){overflow:hidden}
 #presetList>.row{padding:10px 0;gap:5px;border-top:1px solid var(--line);flex-wrap:wrap}
 #presetList b{overflow-wrap:anywhere;min-width:80px;flex:1 1 100px}
 #presetList button{padding:0 7px;font-size:.9em}
+@media(max-width:520px){#presetList>.row b{flex-basis:100%}}
 #editor:has(#presetList){width:min(96vw,570px)}
 .chartBar .layoutEdit[aria-pressed=true]{background:var(--soft);color:var(--a);border-color:currentColor}
 .chartBar .layoutEdit svg,.board .card .moveTop svg{width:16px;height:16px}
@@ -1332,10 +1333,10 @@ async function presetMenu(board){
  async function refreshList(){
   const names=await request('list');
   if(!area.isConnected||!valid())return;
-  area.innerHTML=names.map(n=>'<div class="row"><b class="grow">'+esc(n)+'</b><button>적용</button><button>이름 변경</button><button class="danger">삭제</button></div>').join('')||'<p>저장된 프리셋이 없습니다.</p>';
+  area.innerHTML=names.map(n=>'<div class="row"><b class="grow">'+esc(n)+'</b><button>적용</button><button>덮어쓰기</button><button>이름 변경</button><button class="danger">삭제</button></div>').join('')||'<p>저장된 프리셋이 없습니다.</p>';
   [...area.children].forEach((row,i)=>{
    if(!names.length)return;
-   const name=names[i],[apply,rename,remove]=row.querySelectorAll('button');
+   const name=names[i],[apply,overwrite,rename,remove]=row.querySelectorAll('button');
    apply.onclick=async()=>{
     const state=await request('load',{name});
     if(!valid()||!area.isConnected)return;
@@ -1345,6 +1346,17 @@ async function presetMenu(board){
     board.state=state;board.restoreView(state.view);
     if(portraitCharts.matches)localStorage.setItem(board.portraitKey,JSON.stringify(Object.fromEntries(state.items.map(({id,x,y,w,h})=>[id,{x,y,w,h}]))));
     board.save();$('editor').close()
+   };
+   overwrite.onclick=async()=>{
+    overwrite.disabled=true;
+    try{
+     if(await saveCurrent(name,true)){
+      overwrite.textContent='저장 완료';
+      setTimeout(()=>{overwrite.textContent='덮어쓰기';overwrite.disabled=false},1400);
+      return
+     }
+    }catch(err){overwrite.disabled=false;throw err}
+    overwrite.disabled=false
    };
    rename.onclick=async()=>{
     const next=prompt('새 프리셋 이름',name)?.trim();
@@ -1356,16 +1368,20 @@ async function presetMenu(board){
    }
   })
  }
- form.onsubmit=async e=>{
-  e.preventDefault();
-  const input=form.querySelector('input'),name=input.value.trim();
-  if(!name||!valid())return;
+ async function saveCurrent(name,overwrite){
+  if(!name||!valid()||!area.isConnected)return false;
+  if(overwrite&&!confirm('공유 프리셋 “'+name+'”을 현재 화면으로 덮어쓸까요?'))return false;
   const value=structuredClone(board.state);
   if(board.mobile)for(const item of value.items)Object.assign(item,board.mobile.get(item.id));
   value.view=board.view();
+  await request('save',{name,value,overwrite});
+  return true
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const input=form.querySelector('input'),name=input.value.trim();
   const exists=[...area.querySelectorAll('b')].some(b=>b.textContent===name);
-  if(exists&&!confirm('공유 프리셋 “'+name+'”을 현재 화면으로 덮어쓸까요?'))return;
-  await request('save',{name,value,overwrite:exists});input.value='';await refreshList()
+  if(await saveCurrent(name,exists)){input.value='';await refreshList()}
  };
  await refreshList()
 }

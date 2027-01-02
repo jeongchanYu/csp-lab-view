@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.16.27"
+VERSION = "0.16.28"
 WHEEL = f"csp_lab_view-{VERSION}-py3-none-any.whl"
 TTL = 400 * 86400
 PALETTE = ("#1f77b4","#ff7f0e","#2ca02c","#d62728","#9467bd","#8c564b","#e377c2","#7f7f7f","#bcbd22","#17becf")
@@ -345,6 +345,8 @@ def presets(db, project, data):
     key = (project,kind,name(data["name"]))
     row = db.execute("SELECT value FROM prefs WHERE project=? AND kind=? AND item=?",key).fetchone()
     if action=="save":
+        if not row and data.get("overwrite") is True:
+            raise library.Conflict("프리셋이 삭제되었거나 이름이 변경되었습니다.")
         if row and data.get("overwrite") is not True:
             raise library.Conflict("이미 같은 이름의 프리셋이 있습니다.")
         value = board_spec(data["value"])
